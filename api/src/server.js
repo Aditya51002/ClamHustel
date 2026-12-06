@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const config = require('./config');
 const app = require('./app');
+require('./events/listeners');
 
 mongoose.connect(config.MONGO_URI)
   .then(() => {

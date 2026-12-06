@@ -1,0 +1,23 @@
+{
+  "xpRules": {
+    "TASK_COMPLETED": { "base": 50, "priorityMultiplier": { "low": 1, "med": 1.5, "high": 2 } },
+    "POMODORO_COMPLETED": { "perMinute": 2 },
+    "QUIZ_SUBMITTED": { "perCorrect": 10, "perfectBonus": 25 },
+    "FOCUS_COMPLETED": { "perMinute": 2, "strictMultiplier": 1.5 },
+    "FOCUS_BROKEN": { "penalty": 10 },
+    "DAILY_GOAL_MET": { "base": 100 },
+    "MOOD_LOGGED": { "base": 10, "dailyCap": 30 }
+  },
+  "levelCurve": {
+    "base": 100,
+    "exponent": 1.5
+  },
+  "streaks": [
+    { "key": "study", "trigger": "DAILY_GOAL_MET" },
+    { "key": "focus", "trigger": "FOCUS_COMPLETED", "requireStrict": true }
+  ],
+  "challenges": [
+    { "id": "study_3_days", "title": "Study 3 Days in a Week", "eventType": "DAILY_GOAL_MET", "target": 3, "window": "weekly", "xpReward": 200 },
+    { "id": "complete_5_tasks", "title": "Complete 5 Tasks", "eventType": "TASK_COMPLETED", "target": 5, "window": "weekly", "xpReward": 150 }
+  ]
+}

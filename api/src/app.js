@@ -41,6 +41,14 @@ app.use('/api/v1/learning-profile', require('./modules/learningProfile/learningP
 app.use('/api/v1/assistant', require('./modules/assistant/assistant.routes'));
 app.use('/api/v1/insights', require('./modules/insights/insights.routes'));
 app.use('/api/v1/support', require('./modules/support/support.routes'));
+app.use('/api/v1/subjects', require('./modules/subjects/subject.routes'));
+app.use('/api/v1/tasks', require('./modules/tasks/task.routes'));
+app.use('/api/v1/schedules', require('./modules/schedules/schedule.routes'));
+app.use('/api/v1/daily-goals', require('./modules/dailyGoals/dailyGoal.routes'));
+app.use('/api/v1/pomodoro', require('./modules/pomodoro/pomodoro.routes'));
+app.use('/api/v1/quizzes', require('./modules/quizzes/quiz.routes'));
+app.use('/api/v1/progress', require('./modules/progress/progress.routes'));
+app.use('/api/v1/focus', require('./modules/focus/focus.routes'));
 
 // 404 Handler
 app.all('*', (req, res, next) => {

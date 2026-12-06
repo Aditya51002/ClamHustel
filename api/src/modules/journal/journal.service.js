@@ -1,9 +1,12 @@
 const JournalEntry = require('./journal.model');
 const aiClient = require('../ai/aiClient');
+const eventBus = require('../../events/bus');
+const eventTypes = require('../../events/types');
 
 exports.createJournal = async (userId, data) => {
   const entry = await JournalEntry.create({ ...data, userId });
-  
+  eventBus.emit(eventTypes.JOURNAL_WRITTEN, { userId, journalId: entry._id });
+
   // Async analyze
   aiClient.analyzeJournal(entry.body)
     .then(res => {

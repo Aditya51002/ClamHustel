@@ -1,7 +1,11 @@
 const MoodEntry = require('./mood.model');
+const eventBus = require('../../events/bus');
+const eventTypes = require('../../events/types');
 
 exports.createMood = async (userId, data) => {
-  return await MoodEntry.create({ ...data, userId });
+  const entry = await MoodEntry.create({ ...data, userId });
+  eventBus.emit(eventTypes.MOOD_LOGGED, { userId, moodId: entry._id, score: entry.score });
+  return entry;
 };
 
 exports.getMoods = async (userId, from, to) => {

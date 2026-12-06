@@ -6,9 +6,18 @@ import com.example.clamhustel.feature.wellness.data.local.JournalDao
 import com.example.clamhustel.feature.wellness.data.local.JournalEntity
 import com.example.clamhustel.feature.wellness.data.local.MoodDao
 import com.example.clamhustel.feature.wellness.data.local.MoodEntity
+import com.example.clamhustel.feature.study.data.local.SubjectDao
+import com.example.clamhustel.feature.study.data.local.SubjectEntity
+import com.example.clamhustel.feature.study.data.local.TaskDao
+import com.example.clamhustel.feature.study.data.local.TaskEntity
+import com.example.clamhustel.feature.study.data.local.StudySessionDao
+import com.example.clamhustel.feature.study.data.local.StudySessionEntity
 
-@Database(entities = [MoodEntity::class, JournalEntity::class], version = 1, exportSchema = true)
+@Database(entities = [MoodEntity::class, JournalEntity::class, SubjectEntity::class, TaskEntity::class, StudySessionEntity::class], version = 1, exportSchema = true)
 abstract class ClamHustleDatabase : RoomDatabase() {
     abstract fun moodDao(): MoodDao
     abstract fun journalDao(): JournalDao
+    abstract fun subjectDao(): SubjectDao
+    abstract fun taskDao(): TaskDao
+    abstract fun studySessionDao(): StudySessionDao
 }

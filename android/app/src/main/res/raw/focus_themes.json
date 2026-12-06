@@ -1,0 +1,14 @@
+[
+  {
+    "id": "default",
+    "name": "Serene Blue",
+    "primaryColor": "#3b82f6",
+    "backgroundColor": "#eff6ff"
+  },
+  {
+    "id": "forest",
+    "name": "Pine Forest",
+    "primaryColor": "#10b981",
+    "backgroundColor": "#ecfdf5"
+  }
+]
