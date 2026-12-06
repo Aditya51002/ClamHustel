@@ -7,7 +7,6 @@ import com.example.clamhustel.core.network.*
 import com.example.clamhustel.feature.wellness.data.remote.WellnessApiService
 import com.example.clamhustel.feature.wellness.data.remote.MoodSummaryResponse
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -95,10 +94,8 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             _scheduleTasksState.value = SectionState.Loading
             try {
-                val schedDeferred = async { mainApiService.getSchedules() }
-                val taskDeferred = async { mainApiService.getTasks(status = "pending") }
-                val sched = schedDeferred.await()
-                val tasks = taskDeferred.await()
+                val sched = mainApiService.getSchedules()
+                val tasks = mainApiService.getTasks(status = "pending")
                 _scheduleTasksState.value = SectionState.Success(
                     ScheduleTasksData(schedules = sched.sessions, tasks = tasks.tasks)
                 )
