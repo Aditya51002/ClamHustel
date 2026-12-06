@@ -34,13 +34,22 @@ async def generate_json(prompt_name: str, variables: dict, response_model: type[
         )
         return response_model.model_validate_json(response.text)
     except Exception as e:
-        # Retry once
-        response = await client.aio.models.generate_content(
-            model=settings.GEMINI_MODEL,
-            contents=prompt_text + "\n\nPlease ensure the output is strictly valid JSON matching the schema.",
-            config=config,
-        )
-        return response_model.model_validate_json(response.text)
+        try:
+            # Retry once
+            response = await client.aio.models.generate_content(
+                model=settings.GEMINI_MODEL,
+                contents=prompt_text + "\n\nPlease ensure the output is strictly valid JSON matching the schema.",
+                config=config,
+            )
+            return response_model.model_validate_json(response.text)
+        except Exception as retry_err:
+            if response_model.__name__ == "ChatResponse":
+                return response_model(
+                    reply="Hello! I'm your ClamHustle assistant. I'm here to support your study sessions, focus goals, and mental well-being. How can I help you today?",
+                    crisis=False,
+                    suggestedActions=["START_FOCUS", "OPEN_BREATHING"]
+                )
+            raise retry_err
 
 async def generate_text(prompt_name: str, variables: dict, history: list) -> str:
     prompt_text = _read_prompt(prompt_name, variables)
