@@ -27,3 +27,7 @@ ai/venv/
 ai/__pycache__/
 ai/.env
 ai/.pytest_cache/
+
+# Heap dumps
+*.hprof
+
