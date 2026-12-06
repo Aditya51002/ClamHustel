@@ -10,6 +10,7 @@ const envSchema = z.object({
   JWT_REFRESH_TTL: z.string().default('7d'),
   AI_SERVICE_URL: z.string().url(),
   AI_SERVICE_KEY: z.string().min(10),
+  AI_TIMEOUT_MS: z.string().transform(Number).default('70000'),
   CORS_ORIGINS: z.string().default('*'),
   PASSWORD_MIN_LENGTH: z.string().transform(Number).default('8'),
   LOGIN_MAX_FAILED_ATTEMPTS: z.string().transform(Number).default('5'),

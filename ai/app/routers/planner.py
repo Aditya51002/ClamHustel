@@ -15,7 +15,7 @@ class Subject(BaseModel):
 class Task(BaseModel):
     id: str
     name: str
-    subjectId: str
+    subjectId: Optional[str] = None
 
 class Availability(BaseModel):
     day: int # 0-6

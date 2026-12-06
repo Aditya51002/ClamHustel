@@ -3,6 +3,7 @@
     <string name="ai_loading_building_plan">Building your plan…</string>
     <string name="ai_loading_analyzing">Analyzing insights…</string>
     <string name="ai_loading_generating">Generating response…</string>
+    <string name="ai_timeout_message">The AI is waking up, try again in a minute</string>
     <string name="focus_block_message">Stay focused! This app is blocked during your focus session.</string>
     <string name="permission_accessibility_title">Accessibility Service</string>
     <string name="permission_accessibility_desc">Required to detect when distracting apps are opened and block them during Deep Focus sessions.</string>

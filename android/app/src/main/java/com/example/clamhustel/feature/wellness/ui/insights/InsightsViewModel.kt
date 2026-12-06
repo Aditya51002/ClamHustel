@@ -39,7 +39,7 @@ class InsightsViewModel @Inject constructor(
                     }
                 }
                 is Result.Error -> {
-                    _uiState.update { UiState.Error(result.message) { loadInsights(days) } }
+                    _uiState.update { UiState.Error(result.message, result.code) { loadInsights(days) } }
                 }
             }
         }

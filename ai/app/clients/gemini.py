@@ -1,3 +1,4 @@
+import logging
 from google import genai
 from google.genai import types
 from pydantic import BaseModel
@@ -5,7 +6,11 @@ from pathlib import Path
 from fastapi import HTTPException
 from app.core.config import settings
 
-client = genai.Client(api_key=settings.GEMINI_API_KEY)
+logger = logging.getLogger(__name__)
+client = genai.Client(
+    api_key=settings.GEMINI_API_KEY,
+    http_options=types.HttpOptions(timeout=settings.REQUEST_TIMEOUT_S * 1000),
+)
 PROMPTS_DIR = Path(__file__).parent.parent / "prompts"
 
 def _read_prompt(prompt_name: str, variables: dict) -> str:
@@ -44,6 +49,7 @@ async def generate_json(prompt_name: str, variables: dict, response_model: type[
             )
             return response_model.model_validate_json(response.text)
         except Exception as retry_err:
+            logger.error("Gemini call failed for %s: %s", prompt_name, retry_err)
             raise HTTPException(status_code=503, detail="AI Unavailable") from retry_err
 
 async def generate_text(prompt_name: str, variables: dict, history: list) -> str:
@@ -63,9 +69,21 @@ async def generate_text(prompt_name: str, variables: dict, history: list) -> str
         temperature=0.7,
     )
 
-    response = await client.aio.models.generate_content(
-        model=settings.GEMINI_MODEL,
-        contents=contents,
-        config=config
-    )
-    return response.text
+    try:
+        response = await client.aio.models.generate_content(
+            model=settings.GEMINI_MODEL,
+            contents=contents,
+            config=config
+        )
+        return response.text
+    except Exception:
+        try:
+            response = await client.aio.models.generate_content(
+                model=settings.GEMINI_MODEL,
+                contents=contents,
+                config=config,
+            )
+            return response.text
+        except Exception as retry_err:
+            logger.error("Gemini call failed for %s: %s", prompt_name, retry_err)
+            raise HTTPException(status_code=503, detail="AI Unavailable") from retry_err

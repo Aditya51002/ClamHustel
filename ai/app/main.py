@@ -1,6 +1,9 @@
+import logging
 from fastapi import FastAPI, Depends
 from app.core.security import verify_service_key
 from app.routers import assistant, planner, quiz, insights, journal
+
+logging.basicConfig(level=logging.INFO)
 
 app = FastAPI(title="ClamHustle AI Service")
 

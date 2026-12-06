@@ -85,6 +85,14 @@
   - Updated `.gitignore` for `**/__pycache__/` and `*.log`, and ran `git rm -r --cached ai/app/**/__pycache__`.
   - Added automated unit tests for `shouldBlock` with runtime allowlist and remaining-time calculation.
   - Verified 100% test passing across `./gradlew assembleDebug test`, `npm test`, and `PYTHONPATH=. venv/bin/pytest`.
+- **PART 12 — Render AI failure handling**:
+  - Made Gemini key/model and internal service key required AI settings; confirmed `ai/.env.example` already specifies `GEMINI_MODEL=gemini-2.5-flash`.
+  - Added request timeouts, one retry, and safe failure logging for Gemini JSON/text requests; enabled INFO logging at AI service startup.
+  - Allowed planner tasks without a subject and verified sessions referencing them remain valid when their session subject is known.
+  - Compared quiz, insights, and journal service payloads with their AI request models; no other optional/null field mismatches were found (quiz input is Zod-required/defaulted, insights constructs all fields, and journal body is required).
+  - Configured API AI timeout (70 seconds), logged AI upstream failures, and mapped 422, timeout, and other failures to `AI_BAD_REQUEST`, `AI_TIMEOUT`, and `AI_UNAVAILABLE`.
+  - Added localized Android AI-timeout messaging with Retry for assistant and insights errors.
+  - Added AI client and Gemini retry/logging tests. Verified `pytest` (7 passed), `npm test` (11 suites, 27 tests passed), and Android Kotlin compilation.
 
 ## Open TODOs
 - None. Project is complete.

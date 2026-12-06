@@ -95,7 +95,11 @@ fun <T> StateContainer(
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = state.message,
+                            text = if (state.code == "AI_TIMEOUT") {
+                                stringResource(R.string.ai_timeout_message)
+                            } else {
+                                state.message
+                            },
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.error
                         )

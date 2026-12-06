@@ -1,10 +1,12 @@
 const axios = require('axios');
+const pino = require('pino');
 const config = require('../../config');
 const AppError = require('../../utils/AppError');
 
+const logger = pino({ name: 'aiClient' });
 const aiClient = axios.create({
   baseURL: config.AI_SERVICE_URL,
-  timeout: 30000,
+  timeout: config.AI_TIMEOUT_MS,
   headers: {
     'X-Service-Key': config.AI_SERVICE_KEY,
     'Content-Type': 'application/json'
@@ -15,8 +17,18 @@ const aiClient = axios.create({
 aiClient.interceptors.response.use(
   (response) => response.data,
   (error) => {
-    // If it's an Axios error and we didn't get a response, it's a network issue
-    const message = error.response?.data?.detail || error.message || 'AI Service Unavailable';
+    const status = error.response?.status;
+    const url = error.config?.url;
+    const detail = error.response?.data?.detail || error.message || 'AI Service Unavailable';
+    logger.error({ status, url, detail }, 'AI service request failed');
+
+    const message = typeof detail === 'string' ? detail : JSON.stringify(detail);
+    if (status === 422) {
+      return Promise.reject(new AppError(message, 502, 'AI_BAD_REQUEST'));
+    }
+    if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
+      return Promise.reject(new AppError(message, 503, 'AI_TIMEOUT'));
+    }
     return Promise.reject(new AppError(message, 503, 'AI_UNAVAILABLE'));
   }
 );

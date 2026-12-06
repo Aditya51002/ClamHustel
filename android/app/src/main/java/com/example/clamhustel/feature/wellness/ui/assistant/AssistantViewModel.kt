@@ -25,7 +25,8 @@ data class AssistantUiState(
     val inputText: String = "",
     val messages: List<AssistantMessage> = emptyList(),
     val suggestedActions: List<String> = emptyList(),
-    val isCrisis: Boolean = false
+    val isCrisis: Boolean = false,
+    val aiTimeout: Boolean = false
 )
 
 sealed class AssistantEvent {
@@ -45,6 +46,7 @@ class AssistantViewModel @Inject constructor(
 
     private val _eventFlow = MutableSharedFlow<AssistantEvent>()
     val eventFlow = _eventFlow.asSharedFlow()
+    private var lastFailedMessage: String? = null
 
     fun onInputChanged(text: String) {
         _uiState.update { it.copy(inputText = text) }
@@ -65,26 +67,42 @@ class AssistantViewModel @Inject constructor(
                 inputText = "",
                 isLoading = true,
                 messages = it.messages + userMessage,
-                suggestedActions = emptyList()
+                suggestedActions = emptyList(),
+                aiTimeout = false
             )
         }
 
+        submitMessage(message)
+    }
+
+    fun retryLastMessage() {
+        val message = lastFailedMessage ?: return
+        _uiState.update { it.copy(isLoading = true, aiTimeout = false) }
+        submitMessage(message)
+    }
+
+    private fun submitMessage(message: String) {
         viewModelScope.launch {
             when (val result = wellnessRepository.sendChatMessage(message)) {
                 is Result.Success -> {
+                    lastFailedMessage = null
                     val aiMsg = AssistantMessage(isUser = false, content = result.data.reply ?: "")
                     _uiState.update {
                         it.copy(
                             isLoading = false,
                             messages = if (result.data.reply != null) it.messages + aiMsg else it.messages,
                             suggestedActions = result.data.suggestedActions ?: emptyList(),
-                            isCrisis = result.data.crisis
+                            isCrisis = result.data.crisis,
+                            aiTimeout = false
                         )
                     }
                 }
                 is Result.Error -> {
-                    _uiState.update { it.copy(isLoading = false) }
-                    _eventFlow.emit(AssistantEvent.ShowSnackbar(result.message))
+                    lastFailedMessage = message
+                    _uiState.update { it.copy(isLoading = false, aiTimeout = result.code == "AI_TIMEOUT") }
+                    if (result.code != "AI_TIMEOUT") {
+                        _eventFlow.emit(AssistantEvent.ShowSnackbar(result.message))
+                    }
                 }
             }
         }

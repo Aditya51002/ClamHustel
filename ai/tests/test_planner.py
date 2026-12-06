@@ -32,3 +32,23 @@ def test_planner_post_validation(mock_generate):
     data = res.json()
     assert len(data["sessions"]) == 1
     assert data["sessions"][0]["taskId"] == "t1"
+
+@patch("app.routers.planner.generate_json")
+def test_planner_accepts_task_without_subject_id(mock_generate):
+    mock_generate.return_value = PlannerResponse(
+        sessions=[
+            Session(subjectId="s1", taskId="t1", date="2024-01-01", startMin=600, durationMin=60, goal="Study")
+        ]
+    )
+    payload = {
+        "subjects": [{"id": "s1", "name": "Math", "difficulty": 3}],
+        "tasks": [{"id": "t1", "name": "Unassigned task"}],
+        "availability": [{"day": 0, "startMin": 600, "endMin": 1200}],
+        "learningProfile": "Visual",
+        "horizonDays": 7
+    }
+
+    res = client.post("/v1/planner/generate", json=payload, headers=headers)
+
+    assert res.status_code == 200
+    assert res.json()["sessions"][0]["taskId"] == "t1"

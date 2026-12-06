@@ -98,6 +98,23 @@ fun AssistantScreen(
             }
         }
 
+        if (uiState.aiTimeout) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.ai_timeout_message),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                TextButton(onClick = viewModel::retryLastMessage) {
+                    Text(stringResource(R.string.retry))
+                }
+            }
+        }
+
         Surface(tonalElevation = 4.dp) {
             Row(
                 modifier = Modifier.padding(8.dp).fillMaxWidth(),
