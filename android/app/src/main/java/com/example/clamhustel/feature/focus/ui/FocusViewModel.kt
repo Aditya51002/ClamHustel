@@ -22,8 +22,8 @@ data class FocusUiState(
     val activeTab: String = "Pomodoro",
     val selectedDurationMinutes: Int = 25,
     val customDurationInput: String = "25",
+    val taskName: String = "",
     val selectedThemeId: String = "default",
-    val selectedTaskId: String? = null,
     val selectedSubjectId: String? = null,
     val isStrict: Boolean = false,
     val blockedApps: Set<String> = emptySet(),
@@ -32,6 +32,7 @@ data class FocusUiState(
     val statsError: String? = null,
     val isRunning: Boolean = false,
     val isPaused: Boolean = false,
+    val isMinimized: Boolean = false,
     val activeSessionId: String? = null,
     val timeLeftSec: Int = 25 * 60,
     val totalPlannedSec: Int = 25 * 60,
@@ -49,6 +50,9 @@ data class FocusUiState(
 class FocusViewModel @Inject constructor(
     private val focusRepository: FocusRepository
 ) : ViewModel() {
+    private companion object {
+        const val MAX_DURATION_MINUTES = Int.MAX_VALUE / 60
+    }
 
     private val _uiState = MutableStateFlow(FocusUiState())
     val uiState: StateFlow<FocusUiState> = _uiState.asStateFlow()
@@ -66,6 +70,22 @@ class FocusViewModel @Inject constructor(
         viewModelScope.launch {
             focusRepository.focusThemeFlow.collect { theme ->
                 _uiState.update { it.copy(selectedThemeId = theme) }
+            }
+        }
+        viewModelScope.launch {
+            focusRepository.pomodoroFocusMinFlow.collect { focusMinutes ->
+                if (focusMinutes in 1..MAX_DURATION_MINUTES) {
+                    _uiState.update { state ->
+                        if (state.customDurationInput == "25" && state.selectedDurationMinutes == 25) {
+                            state.copy(
+                                selectedDurationMinutes = focusMinutes,
+                                customDurationInput = focusMinutes.toString(),
+                                timeLeftSec = focusMinutes * 60,
+                                totalPlannedSec = focusMinutes * 60
+                            )
+                        } else state
+                    }
+                }
             }
         }
     }
@@ -91,8 +111,20 @@ class FocusViewModel @Inject constructor(
     }
 
     fun updateCustomDuration(input: String) {
-        val min = input.toIntOrNull() ?: 25
-        _uiState.update { it.copy(customDurationInput = input, selectedDurationMinutes = min, timeLeftSec = min * 60, totalPlannedSec = min * 60) }
+        if (input.any { !it.isDigit() } || input.length > 8) return
+        val minutes = input.toIntOrNull()?.takeIf { it in 1..MAX_DURATION_MINUTES }
+        _uiState.update { state ->
+            state.copy(
+                customDurationInput = input,
+                selectedDurationMinutes = minutes ?: state.selectedDurationMinutes,
+                timeLeftSec = (minutes ?: state.selectedDurationMinutes) * 60,
+                totalPlannedSec = (minutes ?: state.selectedDurationMinutes) * 60
+            )
+        }
+    }
+
+    fun updateTaskName(taskName: String) {
+        _uiState.update { it.copy(taskName = taskName) }
     }
 
     fun setTheme(themeId: String) {
@@ -135,6 +167,8 @@ class FocusViewModel @Inject constructor(
 
     fun startSession(context: Context) {
         val state = _uiState.value
+        val durationMinutes = state.customDurationInput.toIntOrNull()
+            ?.takeIf { it in 1..MAX_DURATION_MINUTES } ?: return
         if (state.activeTab == "Deep Focus" && !PermissionHelper.canStartBlocking(context)) {
             _uiState.update { it.copy(showPermissionWizard = true, permissionStep = 0) }
             return
@@ -143,11 +177,11 @@ class FocusViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val mode = if (state.activeTab == "Deep Focus" && state.isStrict) "strict" else "normal"
-                val res = focusRepository.startSession(mode, state.selectedDurationMinutes, state.selectedThemeId)
+                val res = focusRepository.startSession(mode, durationMinutes, state.selectedThemeId)
 
                 val serviceIntent = Intent(context, FocusForegroundService::class.java).apply {
-                    putExtra("TIME_LEFT", state.selectedDurationMinutes * 60)
-                    putExtra("TASK_NAME", state.selectedTaskId ?: "Focus Session")
+                    putExtra("TIME_LEFT", durationMinutes * 60)
+                    putExtra("TASK_NAME", state.taskName.ifBlank { context.getString(com.example.clamhustel.R.string.focus_session_default_name) })
                 }
                 context.startForegroundService(serviceIntent)
 
@@ -156,8 +190,9 @@ class FocusViewModel @Inject constructor(
                         activeSessionId = res._id,
                         isRunning = true,
                         isPaused = false,
-                        timeLeftSec = state.selectedDurationMinutes * 60,
-                        totalPlannedSec = state.selectedDurationMinutes * 60,
+                        isMinimized = false,
+                        timeLeftSec = durationMinutes * 60,
+                        totalPlannedSec = durationMinutes * 60,
                         distractionCount = 0
                     )
                 }
@@ -168,8 +203,9 @@ class FocusViewModel @Inject constructor(
                         activeSessionId = "local_${System.currentTimeMillis()}",
                         isRunning = true,
                         isPaused = false,
-                        timeLeftSec = state.selectedDurationMinutes * 60,
-                        totalPlannedSec = state.selectedDurationMinutes * 60
+                        isMinimized = false,
+                        timeLeftSec = durationMinutes * 60,
+                        totalPlannedSec = durationMinutes * 60
                     )
                 }
                 startTimer(context)
@@ -195,13 +231,26 @@ class FocusViewModel @Inject constructor(
         }
     }
 
-    fun pauseSession() {
+    fun pauseSession(context: Context) {
         if (_uiState.value.activeTab == "Deep Focus" && _uiState.value.isStrict) return
         _uiState.update { it.copy(isPaused = true) }
+        context.startService(
+            Intent(context, FocusForegroundService::class.java).setAction(FocusForegroundService.ACTION_PAUSE)
+        )
     }
 
-    fun resumeSession() {
-        _uiState.update { it.copy(isPaused = false) }
+    fun resumeSession(context: Context) {
+        _uiState.update { it.copy(isPaused = false, isMinimized = false) }
+        context.startService(
+            Intent(context, FocusForegroundService::class.java).setAction(FocusForegroundService.ACTION_RESUME)
+        )
+    }
+
+    fun minimizePausedSession(context: Context) {
+        pauseSession(context)
+        _uiState.update { state ->
+            if (state.isRunning && state.isPaused) state.copy(isMinimized = true) else state
+        }
     }
 
     fun requestEndSession(context: Context) {
@@ -215,6 +264,10 @@ class FocusViewModel @Inject constructor(
 
     fun confirmStrictEnd(context: Context) {
         finishSession(completed = false, context = context)
+    }
+
+    fun dismissCooldown() {
+        _uiState.update { it.copy(requiresCooldown = false) }
     }
 
     private fun finishSession(completed: Boolean, context: Context) {
@@ -251,6 +304,7 @@ class FocusViewModel @Inject constructor(
                 it.copy(
                     isRunning = false,
                     isPaused = false,
+                    isMinimized = false,
                     showResultScreen = true,
                     lastSessionResult = resultResponse,
                     requiresCooldown = false
@@ -261,6 +315,8 @@ class FocusViewModel @Inject constructor(
     }
 
     fun dismissResultScreen() {
-        _uiState.update { it.copy(showResultScreen = false, lastSessionResult = null) }
+        _uiState.update {
+            it.copy(showResultScreen = false, lastSessionResult = null, isMinimized = false)
+        }
     }
 }

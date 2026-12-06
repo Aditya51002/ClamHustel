@@ -13,7 +13,10 @@ import javax.inject.Inject
 
 sealed interface ProgressUiState {
     object Loading : ProgressUiState
-    data class Success(val data: ProgressOverviewDto) : ProgressUiState
+    data class Success(
+        val data: ProgressOverviewDto,
+        val subjectNames: Map<String, String>
+    ) : ProgressUiState
     data class Error(val message: String) : ProgressUiState
 }
 
@@ -34,7 +37,8 @@ class ProgressViewModel @Inject constructor(
             _uiState.value = ProgressUiState.Loading
             try {
                 val overview = mainApiService.getProgressOverview()
-                _uiState.value = ProgressUiState.Success(overview)
+                val subjectNames = mainApiService.getSubjects().subjects.associate { it._id to it.name }
+                _uiState.value = ProgressUiState.Success(overview, subjectNames)
             } catch (e: Exception) {
                 _uiState.value = ProgressUiState.Error(e.localizedMessage ?: "Failed to load progress overview")
             }

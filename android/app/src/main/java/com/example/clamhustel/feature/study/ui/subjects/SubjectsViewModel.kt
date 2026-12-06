@@ -14,7 +14,7 @@ data class SubjectsUiState(
     val isSheetOpen: Boolean = false,
     val editingSubject: SubjectEntity? = null,
     val name: String = "",
-    val color: String = "#4F46E5",
+    val color: String = "accent",
     val difficulty: Int = 3,
     val examDate: Long? = null
 )
@@ -38,7 +38,7 @@ class SubjectsViewModel @Inject constructor(
                 isSheetOpen = true,
                 editingSubject = null,
                 name = "",
-                color = "#4F46E5",
+                color = "accent",
                 difficulty = 3,
                 examDate = null
             )

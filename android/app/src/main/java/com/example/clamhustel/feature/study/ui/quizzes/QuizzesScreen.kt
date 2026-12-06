@@ -1,15 +1,44 @@
 package com.example.clamhustel.feature.study.ui.quizzes
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.clamhustel.R
+import com.example.clamhustel.core.designsystem.glass.dockContentPadding
+import com.example.clamhustel.core.designsystem.glass.FocalCard
+import com.example.clamhustel.core.designsystem.glass.PrimaryButton
+import com.example.clamhustel.ui.theme.Glass
+import com.example.clamhustel.ui.theme.GlassShapes
+import com.example.clamhustel.ui.theme.GlassSpacing
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -18,48 +47,82 @@ fun QuizzesScreen(
     viewModel: QuizzesViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    var subjectMenuExpanded by remember { mutableStateOf(false) }
+    val selectedSubject = uiState.subjects.find {
+        (it.remoteId ?: it.localId.toString()) == uiState.selectedSubjectId
+    }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(title = { Text("AI Quizzes & History") })
-        },
-        snackbarHost = {}
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+    Scaffold { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().padding(padding).padding(horizontal = GlassSpacing.ScreenHorizontal),
+            contentPadding = dockContentPadding()
         ) {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text("Generate New Quiz", style = MaterialTheme.typography.titleMedium)
+            item {
+                FocalCard {
+                    Text(stringResource(R.string.quiz_generate_title), style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(GlassSpacing.ItemGap))
 
-                    // Subject selector
-                    Text("Subject", style = MaterialTheme.typography.bodyMedium)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(uiState.subjects, key = { it.localId }) { subject ->
-                            val subId = subject.remoteId ?: subject.localId.toString()
-                            FilterChip(
-                                selected = uiState.selectedSubjectId == subId,
-                                onClick = { viewModel.onSubjectSelected(subId) },
-                                label = { Text(subject.name) }
-                            )
+                    Text(stringResource(R.string.study_subject_label), style = MaterialTheme.typography.bodyMedium)
+                    ExposedDropdownMenuBox(
+                        expanded = subjectMenuExpanded,
+                        onExpandedChange = { subjectMenuExpanded = it }
+                    ) {
+                        OutlinedTextField(
+                            value = selectedSubject?.name.orEmpty(),
+                            onValueChange = {},
+                            readOnly = true,
+                            enabled = uiState.subjects.isNotEmpty(),
+                            label = { Text(stringResource(R.string.study_subject_label)) },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = subjectMenuExpanded) },
+                            modifier = Modifier.fillMaxWidth().menuAnchor(),
+                            shape = GlassShapes.Button
+                        )
+                        ExposedDropdownMenu(
+                            expanded = subjectMenuExpanded,
+                            onDismissRequest = { subjectMenuExpanded = false }
+                        ) {
+                            uiState.subjects.forEach { subject ->
+                                val subjectId = subject.remoteId ?: subject.localId.toString()
+                                DropdownMenuItem(
+                                    text = { Text(subject.name) },
+                                    onClick = {
+                                        viewModel.onSubjectSelected(subjectId)
+                                        subjectMenuExpanded = false
+                                    }
+                                )
+                            }
                         }
                     }
 
+                    Spacer(Modifier.height(GlassSpacing.ItemGap))
                     OutlinedTextField(
                         value = uiState.topic,
                         onValueChange = viewModel::onTopicChange,
-                        label = { Text("Topic / Chapter") },
-                        modifier = Modifier.fillMaxWidth()
+                        label = { Text(stringResource(R.string.topic_chapter)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = GlassShapes.Button,
+                        singleLine = true
                     )
+                    if (uiState.topic.isBlank()) {
+                        Text(
+                            stringResource(R.string.quiz_topic_required),
+                            color = Glass.colors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    if (selectedSubject == null) {
+                        Text(
+                            stringResource(R.string.quiz_subject_required),
+                            color = Glass.colors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
 
-                    Text("Difficulty: ${uiState.difficulty}/5", style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(GlassSpacing.ItemGap))
+                    Text(
+                        stringResource(R.string.quiz_difficulty_format, uiState.difficulty),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                     Slider(
                         value = uiState.difficulty.toFloat(),
                         onValueChange = { viewModel.onDifficultyChange(it.toInt()) },
@@ -67,51 +130,88 @@ fun QuizzesScreen(
                         steps = 3
                     )
 
-                    Button(
-                        onClick = { viewModel.generateQuiz(onStartQuiz) },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !uiState.isGenerating && uiState.topic.isNotBlank() && uiState.selectedSubjectId.isNotBlank()
-                    ) {
-                        if (uiState.isGenerating) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                        } else {
-                            Text("Generate & Start Quiz")
+                    if (uiState.generationFailed) {
+                        Text(
+                            stringResource(R.string.quiz_generate_error),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    if (uiState.isGenerating) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = GlassSpacing.Space8),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(GlassSpacing.IconSize),
+                                strokeWidth = GlassSpacing.Space2
+                            )
+                            Text(
+                                stringResource(R.string.ai_loading_quiz),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Glass.colors.textSecondary
+                            )
                         }
+                    } else {
+                        PrimaryButton(
+                            text = stringResource(R.string.generate_start_quiz),
+                            onClick = { viewModel.generateQuiz(onStartQuiz) },
+                            enabled = uiState.topic.isNotBlank() && selectedSubject != null
+                        )
+                    }
+                }
+                Spacer(Modifier.height(GlassSpacing.SectionGap))
+                Text(stringResource(R.string.quiz_history_title), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(GlassSpacing.Space8))
+                uiState.quizResults?.let { results ->
+                    if (results.attempts.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.quiz_average_score_format, results.averageScore.toInt()),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Glass.colors.textSecondary
+                        )
+                        Spacer(Modifier.height(GlassSpacing.Space8))
                     }
                 }
             }
 
-            // History / Results overview
-            Text("Quiz History & Statistics", style = MaterialTheme.typography.titleMedium)
-            val results = uiState.quizResults
-            if (results == null || results.attempts.isEmpty()) {
-                Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    Text("No quiz attempts yet.", style = MaterialTheme.typography.bodyMedium)
+            val attempts = uiState.quizResults?.attempts.orEmpty()
+            if (attempts.isEmpty()) {
+                item {
+                    Text(
+                        stringResource(R.string.quiz_history_empty),
+                        modifier = Modifier.padding(vertical = GlassSpacing.ItemGap),
+                        color = Glass.colors.textSecondary,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                 }
             } else {
-                Column {
-                    Text("Average Score: ${results.averageScore}%", style = MaterialTheme.typography.bodyLarge)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                items(attempts, key = { it._id }) { attempt ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = GlassSpacing.Space8),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        items(results.attempts, key = { it._id }) { attempt ->
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column {
-                                        Text("Score: ${attempt.score}%", style = MaterialTheme.typography.titleSmall)
-                                        Text("Questions: ${attempt.totalQuestions}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                    Text(attempt._id.takeLast(6), style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
+                        Column(verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space2)) {
+                            Text(
+                                stringResource(R.string.quiz_attempt_score_format, attempt.score),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = Glass.colors.textPrimary
+                            )
+                            Text(
+                                stringResource(R.string.quiz_attempt_questions_format, attempt.totalQuestions),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Glass.colors.textSecondary
+                            )
                         }
+                        Text(
+                            attempt.attemptedAt.take(10),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Glass.colors.textSecondary
+                        )
                     }
+                    HorizontalDivider(color = Glass.colors.borderSubtle)
                 }
             }
         }

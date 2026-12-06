@@ -55,7 +55,7 @@ class LearningProfileViewModel @Inject constructor(
                     _uiState.value = UiState.Content(content)
                 }
                 is Result.Error -> {
-                    _uiState.value = UiState.Error(result.message) { loadProfile() }
+                    _uiState.value = UiState.Error(result.message, result.code)
                     _eventFlow.emit(LearningProfileEvent.ShowSnackbar(result.message))
                 }
             }

@@ -26,11 +26,11 @@ data class AssistantUiState(
     val messages: List<AssistantMessage> = emptyList(),
     val suggestedActions: List<String> = emptyList(),
     val isCrisis: Boolean = false,
-    val aiTimeout: Boolean = false
+    val aiTimeout: Boolean = false,
+    val errorMessage: String? = null
 )
 
 sealed class AssistantEvent {
-    data class ShowSnackbar(val message: String) : AssistantEvent()
     data class PerformAction(val actionType: String) : AssistantEvent()
 }
 
@@ -47,6 +47,20 @@ class AssistantViewModel @Inject constructor(
     private val _eventFlow = MutableSharedFlow<AssistantEvent>()
     val eventFlow = _eventFlow.asSharedFlow()
     private var lastFailedMessage: String? = null
+    private var savedScrollPosition: Pair<Int, Int> = 0 to 0
+    private var hasSavedScrollPosition = false
+
+    fun chatScrollPosition(lastMessageIndex: Int): Pair<Int, Int> =
+        if (hasSavedScrollPosition) {
+            savedScrollPosition.first.coerceIn(0, lastMessageIndex) to savedScrollPosition.second
+        } else {
+            lastMessageIndex.coerceAtLeast(0) to 0
+        }
+
+    fun saveChatScrollPosition(index: Int, offset: Int) {
+        savedScrollPosition = index to offset
+        hasSavedScrollPosition = true
+    }
 
     fun onInputChanged(text: String) {
         _uiState.update { it.copy(inputText = text) }
@@ -68,7 +82,8 @@ class AssistantViewModel @Inject constructor(
                 isLoading = true,
                 messages = it.messages + userMessage,
                 suggestedActions = emptyList(),
-                aiTimeout = false
+                aiTimeout = false,
+                errorMessage = null
             )
         }
 
@@ -77,7 +92,7 @@ class AssistantViewModel @Inject constructor(
 
     fun retryLastMessage() {
         val message = lastFailedMessage ?: return
-        _uiState.update { it.copy(isLoading = true, aiTimeout = false) }
+        _uiState.update { it.copy(isLoading = true, aiTimeout = false, errorMessage = null) }
         submitMessage(message)
     }
 
@@ -93,15 +108,19 @@ class AssistantViewModel @Inject constructor(
                             messages = if (result.data.reply != null) it.messages + aiMsg else it.messages,
                             suggestedActions = result.data.suggestedActions ?: emptyList(),
                             isCrisis = result.data.crisis,
-                            aiTimeout = false
+                            aiTimeout = false,
+                            errorMessage = null
                         )
                     }
                 }
                 is Result.Error -> {
                     lastFailedMessage = message
-                    _uiState.update { it.copy(isLoading = false, aiTimeout = result.code == "AI_TIMEOUT") }
-                    if (result.code != "AI_TIMEOUT") {
-                        _eventFlow.emit(AssistantEvent.ShowSnackbar(result.message))
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            aiTimeout = result.code == "AI_TIMEOUT",
+                            errorMessage = result.message
+                        )
                     }
                 }
             }

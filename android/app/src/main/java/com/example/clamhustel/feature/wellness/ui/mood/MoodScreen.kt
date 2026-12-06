@@ -3,22 +3,32 @@ package com.example.clamhustel.feature.wellness.ui.mood
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import com.example.clamhustel.core.designsystem.component.PullToRefreshBox
+import com.example.clamhustel.core.designsystem.glass.dockContentPadding
+import com.example.clamhustel.ui.theme.Glass
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.clamhustel.R
 import com.example.clamhustel.core.designsystem.state.StateContainer
 import com.example.clamhustel.feature.wellness.data.local.MoodEntity
+import com.example.clamhustel.ui.theme.GlassSpacing
 import kotlinx.coroutines.flow.collectLatest
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -56,38 +66,55 @@ fun MoodScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .padding(horizontal = GlassSpacing.ScreenHorizontal),
+                contentPadding = dockContentPadding(),
+                verticalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)
             ) {
                 item {
-                    Text(stringResource(R.string.mood_prompt_title), style = MaterialTheme.typography.headlineMedium)
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        (1..5).forEach { score ->
-                            val emoji = when(score) {
-                                1 -> "😢"
-                                2 -> "😕"
-                                3 -> "😐"
-                                4 -> "🙂"
-                                5 -> "😁"
-                                else -> ""
-                            }
-                            val isSelected = data.score == score
+                    Text(
+                        stringResource(R.string.mood_prompt_title),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = Glass.colors.textPrimary
+                    )
+                    Spacer(Modifier.height(GlassSpacing.Space8))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        val emojiDescriptions = listOf(
+                            R.string.mood_emoji_1,
+                            R.string.mood_emoji_2,
+                            R.string.mood_emoji_3,
+                            R.string.mood_emoji_4,
+                            R.string.mood_emoji_5
+                        )
+                        val emojis = listOf("😢", "😕", "😐", "🙂", "😁")
+                        emojis.forEachIndexed { index, emoji ->
+                            val description = stringResource(emojiDescriptions[index])
                             FilterChip(
-                                selected = isSelected,
-                                onClick = { viewModel.onScoreChange(score) },
-                                label = { Text(emoji, style = MaterialTheme.typography.headlineMedium) }
+                                selected = data.score == index + 1,
+                                onClick = { viewModel.onScoreChange(index + 1) },
+                                label = { Text(emoji, style = MaterialTheme.typography.titleLarge) },
+                                modifier = Modifier
+                                    .heightIn(min = GlassSpacing.ControlTarget)
+                                    .semantics {
+                                        contentDescription = description
+                                    }
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(stringResource(R.string.mood_tags_title), style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(GlassSpacing.ItemGap))
+                    Text(
+                        stringResource(R.string.mood_tags_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Glass.colors.textSecondary
+                    )
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space8),
+                        verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space4)
                     ) {
                         data.availableTags.forEach { tag ->
                             FilterChip(
@@ -97,53 +124,63 @@ fun MoodScreen(
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(16.dp))
-
+                    Spacer(Modifier.height(GlassSpacing.ItemGap))
                     OutlinedTextField(
                         value = data.note,
                         onValueChange = viewModel::onNoteChange,
                         label = { Text(stringResource(R.string.mood_note_hint)) },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        maxLines = 3
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
-
+                    Spacer(Modifier.height(GlassSpacing.Space8))
                     Button(
                         onClick = viewModel::logMood,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = GlassSpacing.ControlTarget),
                         enabled = !data.isLogging
                     ) {
                         if (data.isLogging) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(GlassSpacing.IconSize),
                                 color = MaterialTheme.colorScheme.onPrimary,
-                                strokeWidth = 2.dp
+                                strokeWidth = GlassSpacing.Space2
                             )
                         } else {
                             Text(stringResource(R.string.mood_log_button))
                         }
                     }
-                    Spacer(modifier = Modifier.height(32.dp))
                 }
 
                 item {
-                    HorizontalDivider()
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(stringResource(R.string.mood_summary_title), style = MaterialTheme.typography.titleLarge)
-
+                    HorizontalDivider(color = Glass.colors.borderSubtle)
+                    Text(
+                        stringResource(R.string.mood_summary_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Glass.colors.textPrimary
+                    )
                     val summary = data.summary
-                    val hasEntries = data.history.isNotEmpty() || (summary != null && summary.avg > 0.0)
-
-                    if (!hasEntries || summary == null) {
-                        Text(stringResource(R.string.mood_empty_state), style = MaterialTheme.typography.bodyLarge)
+                    val recentMoods = remember(data.history) { data.historyInLastSevenDays() }
+                    if (summary == null || recentMoods.isEmpty()) {
+                        Text(
+                            stringResource(R.string.mood_empty_state),
+                            color = Glass.colors.textSecondary
+                        )
                     } else {
-                        Text(stringResource(R.string.mood_avg_score, String.format("%.1f", summary.avg)), style = MaterialTheme.typography.bodyLarge)
-                        Text(stringResource(R.string.mood_top_tags, summary.topTags.joinToString(", ")), style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    if (hasEntries && data.history.isNotEmpty()) {
-                        Text(stringResource(R.string.mood_recent_trend), style = MaterialTheme.typography.titleMedium)
-                        MoodHistoryChart(moods = data.history.take(14).reversed())
+                        Text(
+                            stringResource(R.string.mood_avg_score, summary.avg),
+                            color = Glass.colors.textPrimary,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        if (summary.topTags.isNotEmpty()) {
+                            Text(
+                                stringResource(R.string.mood_top_tags, summary.topTags.joinToString(", ")),
+                                color = Glass.colors.textSecondary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Spacer(Modifier.height(GlassSpacing.Space8))
+                        MoodHistoryChart(recentMoods)
                     }
                 }
             }
@@ -151,33 +188,114 @@ fun MoodScreen(
     }
 }
 
+private fun MoodContentData.historyInLastSevenDays(): List<MoodEntity> {
+    val zone = ZoneId.systemDefault()
+    val today = LocalDate.now(zone)
+    val firstDay = today.minusDays(6)
+    return history.filter { mood ->
+        val date = Instant.ofEpochMilli(mood.loggedAt).atZone(zone).toLocalDate()
+        date >= firstDay && date <= today
+    }
+}
+
+private data class MoodDay(val label: String, val score: Float?)
+
 @Composable
 fun MoodHistoryChart(moods: List<MoodEntity>) {
-    Canvas(modifier = Modifier
-        .fillMaxWidth()
-        .height(150.dp)
-        .padding(16.dp)) {
-
-        if (moods.isEmpty()) return@Canvas
-
-        val maxScore = 5f
-        val widthPerItem = size.width / (moods.size - 1).coerceAtLeast(1)
-        val path = Path()
-
-        moods.forEachIndexed { index, mood ->
-            val x = index * widthPerItem
-            val normalizedY = 1f - (mood.score - 1) / (maxScore - 1)
-            val y = normalizedY * size.height
-
-            if (index == 0) {
-                path.moveTo(x, y)
-            } else {
-                path.lineTo(x, y)
-            }
-
-            drawCircle(color = Color.Blue, radius = 4.dp.toPx(), center = Offset(x, y))
+    val zone = ZoneId.systemDefault()
+    val today = LocalDate.now(zone)
+    val dateFormat = remember { DateTimeFormatter.ofPattern("EEE", Locale.getDefault()) }
+    val averages = remember(moods) {
+        moods.groupBy { Instant.ofEpochMilli(it.loggedAt).atZone(zone).toLocalDate() }
+            .mapValues { (_, entries) -> entries.map { it.score }.average().toFloat() }
+    }
+    val days = remember(moods) {
+        (6 downTo 0).map { offset ->
+            val date = today.minusDays(offset.toLong())
+            MoodDay(date.format(dateFormat), averages[date])
         }
+    }
+    val description = stringResource(
+        R.string.mood_chart_accessibility,
+        days.mapNotNull { day -> day.score?.let { "${day.label}: ${it.toInt()}" } }
+            .joinToString()
+    )
 
-        drawPath(path = path, color = Color.Cyan, style = Stroke(width = 2.dp.toPx()))
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = description }
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.mood_chart_axis_score),
+                style = MaterialTheme.typography.labelSmall,
+                color = Glass.colors.textSecondary
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().height(GlassSpacing.Space150),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.height(GlassSpacing.Space150),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("5", style = MaterialTheme.typography.labelSmall, color = Glass.colors.textSecondary)
+                Text("3", style = MaterialTheme.typography.labelSmall, color = Glass.colors.textSecondary)
+                Text("1", style = MaterialTheme.typography.labelSmall, color = Glass.colors.textSecondary)
+            }
+            val colors = Glass.colors
+            Canvas(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(horizontal = GlassSpacing.Space8)
+            ) {
+                val yForScore: (Float) -> Float = { score ->
+                    size.height * (1f - (score - 1f) / 4f)
+                }
+                listOf(1f, 3f, 5f).forEach { score ->
+                    val y = yForScore(score)
+                    drawLine(
+                        colors.borderSubtle,
+                        Offset(0f, y),
+                        Offset(size.width, y),
+                        strokeWidth = GlassSpacing.Space2.toPx()
+                    )
+                }
+                val stepX = size.width / (days.size - 1).coerceAtLeast(1)
+                val path = Path()
+                var previousWasPoint = false
+                days.forEachIndexed { index, day ->
+                    val score = day.score
+                    if (score == null) {
+                        previousWasPoint = false
+                    } else {
+                        val point = Offset(index * stepX, yForScore(score))
+                        if (previousWasPoint) path.lineTo(point.x, point.y) else path.moveTo(point.x, point.y)
+                        drawCircle(colors.accent, GlassSpacing.Space4.toPx(), point)
+                        previousWasPoint = true
+                    }
+                }
+                drawPath(path, colors.accentAlt, style = Stroke(width = GlassSpacing.Space2.toPx()))
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth()) {
+            days.forEach { day ->
+                Text(
+                    day.label,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Glass.colors.textTertiary
+                )
+            }
+        }
+        Text(
+            stringResource(R.string.mood_chart_axis_day),
+            modifier = Modifier.align(Alignment.End),
+            style = MaterialTheme.typography.labelSmall,
+            color = Glass.colors.textSecondary
+        )
     }
 }

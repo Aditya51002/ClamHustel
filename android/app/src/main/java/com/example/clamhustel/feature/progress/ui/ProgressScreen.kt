@@ -1,176 +1,245 @@
 package com.example.clamhustel.feature.progress.ui
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.clamhustel.R
 import com.example.clamhustel.core.designsystem.component.PullToRefreshBox
+import com.example.clamhustel.core.designsystem.glass.ProgressBar
+import com.example.clamhustel.core.designsystem.glass.dockContentPadding
+import com.example.clamhustel.ui.theme.Glass
+import com.example.clamhustel.ui.theme.GlassSpacing
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProgressScreen(
-    onNavigateToChallenges: () -> Unit = {},
+    onBack: () -> Unit = {},
     viewModel: ProgressViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var isRefreshing by remember { mutableStateOf(false) }
+    LaunchedEffect(uiState) {
+        if (uiState !is ProgressUiState.Loading) isRefreshing = false
+    }
 
-    PullToRefreshBox(
-        isRefreshing = isRefreshing,
-        onRefresh = {
-            isRefreshing = true
-            viewModel.loadProgress()
-            isRefreshing = false
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.progress)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onSurface
+                )
+            )
         }
-    ) {
-        when (val state = uiState) {
-            is ProgressUiState.Loading -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+    ) { scaffoldPadding ->
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = {
+                isRefreshing = true
+                viewModel.loadProgress()
+            },
+            modifier = Modifier.padding(scaffoldPadding)
+        ) {
+            when (val state = uiState) {
+                is ProgressUiState.Loading -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        CircularProgressIndicator()
+                    }
                 }
-            }
-            is ProgressUiState.Error -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                is ProgressUiState.Error -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(GlassSpacing.ScreenHorizontal),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
                         Text(state.message, color = MaterialTheme.colorScheme.error)
-                        Spacer(Modifier.height(8.dp))
-                        Button(onClick = { viewModel.loadProgress() }) {
-                            Text("Retry")
+                        Button(
+                            onClick = viewModel::loadProgress,
+                            modifier = Modifier.padding(top = GlassSpacing.ItemGap)
+                        ) {
+                            Text(stringResource(R.string.retry))
                         }
                     }
                 }
-            }
-            is ProgressUiState.Success -> {
-                val data = state.data
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    // Header & Challenges Button
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text("Your Progress", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                                Text("Level ${data.level} • ${data.xp} Total XP", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Button(onClick = onNavigateToChallenges) {
-                                Text("View Challenges")
+                is ProgressUiState.Success -> {
+                    val data = state.data
+                    val studyRows = data.weeklyStudyMinutes.sortedByDescending { it.totalMin }
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = GlassSpacing.ScreenHorizontal),
+                        contentPadding = dockContentPadding(),
+                        verticalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)
+                    ) {
+                        item {
+                            Column(verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space4)) {
+                                Text(
+                                    stringResource(R.string.progress_level_xp_format, data.level, data.xp),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Glass.colors.textSecondary
+                                )
+                                Text(
+                                    stringResource(R.string.progress_level_progress_format, data.xpIntoLevel, data.xpForNext),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Glass.colors.textTertiary
+                                )
                             }
                         }
-                    }
 
-                    // Bar Chart: Weekly Study Minutes per Subject
-                    item {
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Text("Weekly Study Minutes per Subject", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.height(12.dp))
-                                if (data.weeklyStudyMinutes.isEmpty()) {
-                                    Text("No study minutes recorded this week.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        item {
+                            SectionTitle(stringResource(R.string.progress_study_chart_title, studyRows.sumOf { it.totalMin }))
+                            Text(
+                                stringResource(R.string.progress_study_chart_range),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Glass.colors.textSecondary
+                            )
+                            if (studyRows.isEmpty() || studyRows.all { it.totalMin <= 0 }) {
+                                Text(
+                                    stringResource(R.string.progress_study_empty),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Glass.colors.textSecondary
+                                )
+                            } else {
+                                val maxMinutes = studyRows.maxOf { it.totalMin }.coerceAtLeast(1)
+                                studyRows.forEachIndexed { index, row ->
+                                    val label = row._id?.let(state.subjectNames::get)
+                                        ?: stringResource(R.string.progress_unassigned_subject)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)
+                                    ) {
+                                        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                        Text(
+                                            stringResource(R.string.progress_minutes_format, row.totalMin),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Glass.colors.textSecondary
+                                        )
+                                    }
+                                    ProgressBar(row.totalMin.toFloat() / maxMinutes)
+                                    if (index < studyRows.lastIndex) {
+                                        HorizontalDivider(color = Glass.colors.borderSubtle)
+                                    }
+                                }
+                            }
+                        }
+
+                        item {
+                            SectionTitle(stringResource(R.string.progress_focus_title))
+                            if (data.focusMinutes > 0) {
+                                Text(
+                                    stringResource(R.string.progress_focus_value, data.focusMinutes),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            } else {
+                                Text(
+                                    stringResource(R.string.progress_focus_empty),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Glass.colors.textSecondary
+                                )
+                            }
+                        }
+
+                        item {
+                            SectionTitle(stringResource(R.string.progress_quiz_title))
+                            Text(
+                                if (data.quizAverage > 0) {
+                                    stringResource(R.string.progress_quiz_value, data.quizAverage)
                                 } else {
-                                    val primaryColor = MaterialTheme.colorScheme.primary
-                                    val maxMin = data.weeklyStudyMinutes.maxOfOrNull { it.totalMin } ?: 100
-                                    Canvas(modifier = Modifier.fillMaxWidth().height(180.dp)) {
-                                        val barWidth = size.width / (data.weeklyStudyMinutes.size * 2f)
-                                        data.weeklyStudyMinutes.forEachIndexed { index, item ->
-                                            val barHeight = if (maxMin > 0) (item.totalMin.toFloat() / maxMin) * size.height * 0.8f else 0f
-                                            val left = index * (barWidth * 2f) + barWidth / 2f
-                                            val top = size.height - barHeight - 20f
-                                            drawRect(
-                                                color = primaryColor,
-                                                topLeft = Offset(left, top),
-                                                size = Size(barWidth, barHeight)
-                                            )
-                                        }
+                                    stringResource(R.string.progress_quiz_empty)
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (data.quizAverage > 0) Glass.colors.textPrimary else Glass.colors.textSecondary
+                            )
+                        }
+
+                        item {
+                            SectionTitle(stringResource(R.string.progress_mood_title))
+                            Text(
+                                if (data.moodAverage > 0.0) {
+                                    stringResource(R.string.progress_mood_value, data.moodAverage)
+                                } else {
+                                    stringResource(R.string.progress_mood_empty)
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (data.moodAverage > 0.0) Glass.colors.textPrimary else Glass.colors.textSecondary
+                            )
+                        }
+
+                        item { SectionTitle(stringResource(R.string.progress_streaks_title)) }
+                        if (data.streaks.isEmpty()) {
+                            item {
+                                Text(
+                                    stringResource(R.string.progress_streaks_empty),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Glass.colors.textSecondary
+                                )
+                            }
+                        } else {
+                            items(data.streaks) { streak ->
+                                Column(verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space4)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            streak.activity.replaceFirstChar { it.uppercase() },
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Text(
+                                            stringResource(R.string.progress_current_streak_format, streak.currentStreak),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = Glass.colors.accentMuted
+                                        )
                                     }
-                                }
-                            }
-                        }
-                    }
-
-                    // Line Chart: Focus Minutes / Activity Trend
-                    item {
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Text("Focus & Study Trend", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.height(12.dp))
-                                val secondaryColor = MaterialTheme.colorScheme.secondary
-                                val focusMin = data.focusMinutes.toFloat()
-                                val points = listOf(focusMin * 0.2f, focusMin * 0.4f, focusMin * 0.3f, focusMin * 0.7f, focusMin * 0.5f, focusMin * 0.8f, focusMin)
-                                Canvas(modifier = Modifier.fillMaxWidth().height(140.dp)) {
-                                    val maxVal = points.maxOrNull()?.coerceAtLeast(10f) ?: 100f
-                                    val path = Path()
-                                    val stepX = size.width / (points.size - 1).coerceAtLeast(1)
-                                    points.forEachIndexed { index, value ->
-                                        val x = index * stepX
-                                        val y = size.height - (value / maxVal) * size.height * 0.8f - 10f
-                                        if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                                    }
-                                    drawPath(
-                                        path = path,
-                                        color = secondaryColor,
-                                        style = Stroke(width = 4f)
-                                    )
-                                }
-                                Spacer(Modifier.height(8.dp))
-                                Text("Total Focus Minutes (7d): ${data.focusMinutes} min", style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    }
-
-                    // Quiz Average & Mood Average
-                    item {
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Text("Performance Metrics", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.height(8.dp))
-                                Text("Quiz Average Score: ${data.quizAverage}%", style = MaterialTheme.typography.bodyMedium)
-                                Text("7-Day Mood Average: ${data.moodAverage} / 5.0", style = MaterialTheme.typography.bodyMedium)
-                            }
-                        }
-                    }
-
-                    // Streak History
-                    item {
-                        Text("Streaks", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    }
-                    items(data.streaks) { streak ->
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier.padding(16.dp).fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text("Activity: ${streak.activity.replaceFirstChar { it.uppercase() }}", fontWeight = FontWeight.SemiBold)
-                                    Text("Longest Streak: ${streak.longestStreak} days", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Surface(
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    shape = MaterialTheme.shapes.small
-                                ) {
                                     Text(
-                                        text = "${streak.currentStreak} Day Streak",
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        stringResource(R.string.progress_best_streak_format, streak.longestStreak),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Glass.colors.textSecondary
                                     )
+                                    HorizontalDivider(color = Glass.colors.borderSubtle)
                                 }
                             }
                         }
@@ -178,5 +247,14 @@ fun ProgressScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SectionTitle(title: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)) {
+        Spacer(Modifier.height(GlassSpacing.Space4))
+        HorizontalDivider(color = Glass.colors.borderSubtle)
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     }
 }

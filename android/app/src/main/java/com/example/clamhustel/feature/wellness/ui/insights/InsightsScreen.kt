@@ -3,18 +3,25 @@ package com.example.clamhustel.feature.wellness.ui.insights
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.compose.ui.res.stringResource
+import com.example.clamhustel.R
 import com.example.clamhustel.core.designsystem.component.PullToRefreshBox
+import com.example.clamhustel.core.designsystem.glass.FeatureRow
+import com.example.clamhustel.core.designsystem.glass.FocalCard
 import com.example.clamhustel.core.designsystem.state.StateContainer
+import com.example.clamhustel.ui.theme.Glass
+import com.example.clamhustel.ui.theme.GlassSpacing
 
 @Composable
 fun InsightsScreen(
     onNavigateToAction: (String) -> Unit,
-    viewModel: InsightsViewModel = hiltViewModel()
+    viewModel: InsightsViewModel = androidx.hilt.navigation.compose.hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var isRefreshing by remember { mutableStateOf(false) }
@@ -36,39 +43,73 @@ fun InsightsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(16.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(GlassSpacing.ScreenHorizontal)
+                    .verticalScroll(rememberScrollState())
             ) {
-                Text("Weekly Insights", style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    stringResource(R.string.insights_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = Glass.colors.textPrimary
+                )
+                Spacer(Modifier.height(GlassSpacing.ItemGap))
 
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-                ) {
+                FocalCard {
                     Text(
-                        text = insights.summary,
-                        modifier = Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodyLarge
+                        stringResource(R.string.insights_summary_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Glass.colors.textSecondary
+                    )
+                    Spacer(Modifier.height(GlassSpacing.Space8))
+                    Text(
+                        insights.summary,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = Glass.colors.textPrimary
                     )
                 }
 
-                Text("Observed Patterns", style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(GlassSpacing.SectionGap))
+                Text(
+                    stringResource(R.string.insights_patterns_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Glass.colors.textPrimary
+                )
+                Spacer(Modifier.height(GlassSpacing.Space4))
                 insights.patterns.forEach { pattern ->
-                    Text("• $pattern", style = MaterialTheme.typography.bodyMedium)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = GlassSpacing.Space8),
+                        horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
+                    ) {
+                        Icon(
+                            Icons.Default.Info,
+                            contentDescription = null,
+                            tint = Glass.colors.accentMuted
+                        )
+                        Text(
+                            pattern,
+                            modifier = Modifier.weight(1f),
+                            color = Glass.colors.textPrimary,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                    HorizontalDivider(color = Glass.colors.borderSubtle)
                 }
 
-                Text("Recommendations", style = MaterialTheme.typography.titleLarge)
-                insights.recommendations.forEach { rec ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(rec.text, style = MaterialTheme.typography.bodyMedium)
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Button(onClick = { onNavigateToAction(rec.type) }) {
-                                Text("Try This")
-                            }
-                        }
-                    }
+                Spacer(Modifier.height(GlassSpacing.SectionGap))
+                Text(
+                    stringResource(R.string.insights_recommendations_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Glass.colors.textPrimary
+                )
+                Spacer(Modifier.height(GlassSpacing.Space4))
+                insights.recommendations.forEach { recommendation ->
+                    FeatureRow(
+                        title = recommendation.text,
+                        subtitle = stringResource(R.string.insights_recommendation_action),
+                        icon = Icons.Default.Star,
+                        onClick = { onNavigateToAction(recommendation.type) }
+                    )
                 }
             }
         }

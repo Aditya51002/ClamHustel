@@ -19,8 +19,8 @@ fun loadFocusThemes(context: Context): List<FocusTheme> {
         Json { ignoreUnknownKeys = true }.decodeFromString<List<FocusTheme>>(jsonString)
     } catch (e: Exception) {
         listOf(
-            FocusTheme("default", "Serene Blue", "#3b82f6", "#eff6ff"),
-            FocusTheme("forest", "Pine Forest", "#10b981", "#ecfdf5")
+            FocusTheme("default", "Serene Blue", "accent", "canvas"),
+            FocusTheme("forest", "Pine Forest", "accentAlt", "canvas")
         )
     }
 }

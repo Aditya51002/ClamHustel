@@ -1,7 +1,6 @@
 package com.example.clamhustel.feature.profile.ui
 
 import android.app.Application
-import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.clamhustel.core.database.ClamHustleDatabase
@@ -136,11 +135,4 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
-    fun clearMessages() {
-        _state.update { it.copy(errorMessage = null, successMessage = null) }
-    }
-
-    fun checkNotificationsEnabled(): Boolean {
-        return NotificationManagerCompat.from(getApplication()).areNotificationsEnabled()
-    }
 }

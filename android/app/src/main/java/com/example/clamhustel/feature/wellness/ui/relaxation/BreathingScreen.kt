@@ -1,5 +1,6 @@
 package com.example.clamhustel.feature.wellness.ui.relaxation
 
+import com.example.clamhustel.ui.theme.GlassSpacing
 import android.content.Context
 import android.os.Build
 import android.os.VibrationEffect
@@ -11,9 +12,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
+import com.example.clamhustel.ui.theme.Glass
 import kotlinx.coroutines.delay
 
 data class BreathingPhase(val label: String, val seconds: Int)
@@ -32,6 +32,7 @@ fun BreathingScreen(
     onFinish: () -> Unit
 ) {
     val context = LocalContext.current
+    val accentAlt = Glass.colors.accentAlt
     var currentCycle by remember { mutableIntStateOf(1) }
     var currentPhaseIndex by remember { mutableIntStateOf(0) }
     var isActive by remember { mutableStateOf(false) }
@@ -69,16 +70,16 @@ fun BreathingScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
+        modifier = Modifier.fillMaxSize().padding(GlassSpacing.ScreenHorizontal),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Text(pattern.name, style = MaterialTheme.typography.headlineMedium)
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(GlassSpacing.Space8))
         Text("Cycle $currentCycle / ${pattern.cycles}", style = MaterialTheme.typography.titleMedium)
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(GlassSpacing.Space32))
 
-        Box(modifier = Modifier.size(200.dp), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(GlassSpacing.Space200), contentAlignment = Alignment.Center) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val effectiveScale = if (isActive) {
                     when (currentPhase?.label) {
@@ -89,7 +90,7 @@ fun BreathingScreen(
                 } else 1f
 
                 drawCircle(
-                    color = Color.Cyan.copy(alpha = 0.3f),
+                    color = accentAlt.copy(alpha = 0.3f),
                     radius = (size.width / 4) * effectiveScale
                 )
             }
@@ -99,7 +100,7 @@ fun BreathingScreen(
             )
         }
 
-        Spacer(modifier = Modifier.height(48.dp))
+        Spacer(modifier = Modifier.height(GlassSpacing.ControlTarget))
 
         Button(onClick = {
             if (!isActive) {

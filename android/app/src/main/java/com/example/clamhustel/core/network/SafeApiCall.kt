@@ -14,7 +14,7 @@ suspend fun <T> safeApiCall(
     } catch (e: HttpException) {
         val errorBody = e.response()?.errorBody()?.string()
         var code = "HTTP_ERROR"
-        var message = e.message() ?: "Unknown error"
+        var message = "Something went wrong. Please try again."
 
         if (errorBody != null) {
             try {

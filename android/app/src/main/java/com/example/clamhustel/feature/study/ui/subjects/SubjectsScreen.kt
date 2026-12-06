@@ -1,44 +1,63 @@
 package com.example.clamhustel.feature.study.ui.subjects
 
-import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.clamhustel.R
+import com.example.clamhustel.core.designsystem.glass.dockContentPadding
+import com.example.clamhustel.ui.theme.Glass
+import com.example.clamhustel.ui.theme.GlassShapes
+import com.example.clamhustel.ui.theme.GlassSpacing
+import com.example.clamhustel.ui.theme.forToken
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
-val PresetColors = listOf(
-    "#4F46E5", // Indigo
-    "#0D9488", // Teal
-    "#2563EB", // Blue
-    "#9333EA", // Purple
-    "#D97706", // Amber
-    "#E11D48", // Rose
-    "#059669", // Emerald
-    "#0891B2"  // Cyan
-)
+private val PresetColors = listOf("accent", "accentAlt", "accentMuted", "textTertiary")
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@androidx.compose.material3.ExperimentalMaterial3Api
 fun SubjectsScreen(
     snackbarHostState: SnackbarHostState,
     viewModel: SubjectsViewModel = hiltViewModel()
@@ -48,86 +67,80 @@ fun SubjectsScreen(
 
     Scaffold(
         floatingActionButton = {
-            FloatingActionButton(onClick = viewModel::openAddSheet) {
-                Icon(Icons.Default.Add, contentDescription = "Add Subject")
+            FloatingActionButton(
+                onClick = viewModel::openAddSheet,
+                containerColor = Glass.colors.accent,
+                contentColor = Glass.colors.onAccent
+            ) {
+                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.subject_add))
             }
-        },
-        snackbarHost = {}
+        }
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             if (uiState.subjects.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("No subjects yet. Tap + to add one.", style = MaterialTheme.typography.bodyLarge)
+                Box(
+                    modifier = Modifier.fillMaxSize().padding(GlassSpacing.ScreenHorizontal),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(stringResource(R.string.subjects_empty), color = Glass.colors.textSecondary)
                 }
             } else {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.fillMaxSize().padding(horizontal = GlassSpacing.ScreenHorizontal),
+                    contentPadding = dockContentPadding()
                 ) {
                     items(uiState.subjects, key = { it.localId }) { subject ->
-                        val parsedColor = remember(subject.color) {
-                            try {
-                                Color(AndroidColor.parseColor(subject.color))
-                            } catch (_: Exception) {
-                                Color.Blue
-                            }
-                        }
-
+                        val subjectColor = Glass.colors.forToken(subject.color)
                         val daysUntilExam = remember(subject.examDate) {
                             subject.examDate?.let { millis ->
-                                val examDate = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
+                                val examDate = Instant.ofEpochMilli(millis)
+                                    .atZone(ZoneId.systemDefault()).toLocalDate()
                                 ChronoUnit.DAYS.between(LocalDate.now(), examDate)
                             }
                         }
-
-                        Card(
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(24.dp)
-                                            .clip(CircleShape)
-                                            .background(parsedColor)
-                                    )
-                                    Column {
-                                        Text(subject.name, style = MaterialTheme.typography.titleMedium)
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            "Difficulty: ${subject.difficulty}/5" + (daysUntilExam?.let { " • Exam in $daysUntilExam days" } ?: ""),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-
-                                Row {
-                                    IconButton(onClick = { viewModel.openEditSheet(subject) }) {
-                                        Icon(Icons.Default.Edit, contentDescription = "Edit")
-                                    }
-                                    IconButton(onClick = {
-                                        viewModel.deleteSubject(subject)
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar(
-                                                message = "Subject '${subject.name}' deleted",
-                                                actionLabel = "Undo"
-                                            )
-                                        }
-                                    }) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Delete")
-                                    }
-                                }
+                        val examMeta = daysUntilExam?.let { days ->
+                            when {
+                                days > 1 -> stringResource(R.string.subject_exam_days_format, days)
+                                days == 1L -> stringResource(R.string.subject_exam_tomorrow)
+                                days == 0L -> stringResource(R.string.subject_exam_today)
+                                else -> stringResource(R.string.subject_exam_past)
                             }
                         }
+                        val deleteMessage = stringResource(R.string.subject_deleted_format, subject.name)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = GlassSpacing.Space8),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)
+                        ) {
+                            Box(
+                                Modifier.size(GlassSpacing.Space10)
+                                    .clip(GlassShapes.Pill)
+                                    .background(subjectColor)
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space2)
+                            ) {
+                                Text(subject.name, style = MaterialTheme.typography.titleSmall, color = Glass.colors.textPrimary)
+                                Text(
+                                    stringResource(R.string.subject_difficulty_format, subject.difficulty) +
+                                        (examMeta?.let { " · $it" } ?: ""),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Glass.colors.textSecondary
+                                )
+                            }
+                            IconButton(onClick = { viewModel.openEditSheet(subject) }) {
+                                Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.subject_edit))
+                            }
+                            IconButton(onClick = {
+                                viewModel.deleteSubject(subject)
+                                scope.launch { snackbarHostState.showSnackbar(deleteMessage) }
+                            }) {
+                                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
+                            }
+                        }
+                        androidx.compose.material3.HorizontalDivider(color = Glass.colors.borderSubtle)
                     }
                 }
             }
@@ -135,61 +148,60 @@ fun SubjectsScreen(
             if (uiState.isSheetOpen) {
                 ModalBottomSheet(onDismissRequest = viewModel::closeSheet) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp)
-                            .navigationBarsPadding(),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                        modifier = Modifier.fillMaxWidth().padding(GlassSpacing.SectionGap).navigationBarsPadding(),
+                        verticalArrangement = Arrangement.spacedBy(GlassSpacing.ScreenHorizontal)
                     ) {
                         Text(
-                            if (uiState.editingSubject == null) "Add Subject" else "Edit Subject",
+                            stringResource(if (uiState.editingSubject == null) R.string.subject_add else R.string.subject_edit),
                             style = MaterialTheme.typography.titleLarge
                         )
-
                         OutlinedTextField(
                             value = uiState.name,
                             onValueChange = viewModel::onNameChange,
-                            label = { Text("Subject Name") },
-                            modifier = Modifier.fillMaxWidth()
+                            label = { Text(stringResource(R.string.subject_name)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = GlassShapes.Button
                         )
-
-                        Text("Color", style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.subject_color), style = MaterialTheme.typography.bodyMedium)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            PresetColors.forEach { hex ->
-                                val color = Color(AndroidColor.parseColor(hex))
+                            PresetColors.forEach { token ->
+                                val color = Glass.colors.forToken(token)
                                 Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
+                                    modifier = Modifier.size(GlassSpacing.ControlTarget)
+                                        .clip(GlassShapes.Pill)
                                         .background(color)
-                                        .clickable { viewModel.onColorChange(hex) }
                                         .then(
-                                            if (uiState.color == hex) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, CircleShape)
-                                            else Modifier
+                                            if (uiState.color == token) Modifier.border(
+                                                GlassSpacing.Space3,
+                                                Glass.colors.textPrimary,
+                                                GlassShapes.Pill
+                                            ) else Modifier
                                         )
+                                        .clickable { viewModel.onColorChange(token) }
                                 )
                             }
                         }
-
-                        Text("Difficulty: ${uiState.difficulty}/5", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            stringResource(R.string.subject_difficulty_format, uiState.difficulty),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
                         Slider(
                             value = uiState.difficulty.toFloat(),
                             onValueChange = { viewModel.onDifficultyChange(it.toInt()) },
                             valueRange = 1f..5f,
                             steps = 3
                         )
-
                         Button(
                             onClick = viewModel::saveSubject,
                             modifier = Modifier.fillMaxWidth(),
                             enabled = uiState.name.isNotBlank()
                         ) {
-                            Text("Save Subject")
+                            Text(stringResource(R.string.save_subject))
                         }
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(Modifier.height(GlassSpacing.ScreenHorizontal))
                     }
                 }
             }

@@ -1,17 +1,50 @@
 package com.example.clamhustel.feature.progress.ui
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.clamhustel.R
 import com.example.clamhustel.core.designsystem.component.PullToRefreshBox
+import com.example.clamhustel.core.designsystem.glass.ProgressBar
+import com.example.clamhustel.core.designsystem.glass.dockContentPadding
+import com.example.clamhustel.ui.theme.Glass
+import com.example.clamhustel.ui.theme.GlassShapes
+import com.example.clamhustel.ui.theme.GlassSpacing
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChallengesScreen(
     onBack: () -> Unit = {},
@@ -19,90 +52,143 @@ fun ChallengesScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var isRefreshing by remember { mutableStateOf(false) }
+    LaunchedEffect(uiState) {
+        if (uiState !is ChallengesUiState.Loading) isRefreshing = false
+    }
 
-    PullToRefreshBox(
-        isRefreshing = isRefreshing,
-        onRefresh = {
-            isRefreshing = true
-            viewModel.loadChallenges()
-            isRefreshing = false
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.challenges)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onSurface
+                )
+            )
         }
-    ) {
-        when (val state = uiState) {
-            is ChallengesUiState.Loading -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+    ) { scaffoldPadding ->
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = {
+                isRefreshing = true
+                viewModel.loadChallenges()
+            },
+            modifier = Modifier.padding(scaffoldPadding)
+        ) {
+            when (val state = uiState) {
+                is ChallengesUiState.Loading -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        CircularProgressIndicator()
+                    }
                 }
-            }
-            is ChallengesUiState.Error -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                is ChallengesUiState.Error -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(GlassSpacing.ScreenHorizontal),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
                         Text(state.message, color = MaterialTheme.colorScheme.error)
-                        Spacer(Modifier.height(8.dp))
-                        Button(onClick = { viewModel.loadChallenges() }) {
-                            Text("Retry")
+                        Button(onClick = viewModel::loadChallenges) {
+                            Text(stringResource(R.string.retry))
                         }
                     }
                 }
-            }
-            is ChallengesUiState.Success -> {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text("Active & Past Challenges", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                                Text("Complete challenges to earn XP and level up!", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            OutlinedButton(onClick = onBack) {
-                                Text("Back")
-                            }
+                is ChallengesUiState.Success -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = GlassSpacing.ScreenHorizontal),
+                        contentPadding = dockContentPadding(),
+                        verticalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)
+                    ) {
+                        item {
+                            Text(
+                                stringResource(R.string.challenges_subtitle),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Glass.colors.textSecondary
+                            )
                         }
-                    }
-
-                    items(state.challenges) { challenge ->
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(challenge.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                    Surface(
-                                        color = if (challenge.completedAt != null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
-                                        shape = MaterialTheme.shapes.small
+                        if (state.challenges.isEmpty()) {
+                            item {
+                                Text(
+                                    stringResource(R.string.challenges_empty),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Glass.colors.textSecondary
+                                )
+                            }
+                        } else {
+                            items(state.challenges, key = { it.id }) { challenge ->
+                                Column(verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Text(
-                                            text = if (challenge.completedAt != null) "Completed ✓" else "+${challenge.xpReward} XP",
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                            style = MaterialTheme.typography.labelMedium
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                challenge.title,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Text(
+                                                challenge.period,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = Glass.colors.textSecondary
+                                            )
+                                        }
+                                        RewardBadge(
+                                            if (challenge.completedAt != null) {
+                                                stringResource(R.string.challenge_completed)
+                                            } else {
+                                                stringResource(R.string.challenge_reward_format, challenge.xpReward)
+                                            }
                                         )
                                     }
+                                    val progress = if (challenge.target > 0) {
+                                        challenge.progress.toFloat() / challenge.target
+                                    } else {
+                                        0f
+                                    }
+                                    ProgressBar(progress)
+                                    Text(
+                                        stringResource(
+                                            R.string.challenge_progress_format,
+                                            challenge.progress,
+                                            challenge.target
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Glass.colors.textSecondary
+                                    )
+                                    HorizontalDivider(color = Glass.colors.borderSubtle)
                                 }
-                                Spacer(Modifier.height(8.dp))
-                                Text("Period: ${challenge.period}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Spacer(Modifier.height(8.dp))
-                                val progressRatio = if (challenge.target > 0) (challenge.progress.toFloat() / challenge.target).coerceIn(0f, 1f) else 0f
-                                LinearProgressIndicator(
-                                    progress = { progressRatio },
-                                    modifier = Modifier.fillMaxWidth().height(8.dp)
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text("Progress: ${challenge.progress} / ${challenge.target}", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RewardBadge(text: String) {
+    Surface(
+        color = Glass.colors.surfaceQuiet,
+        shape = GlassShapes.Pill
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = GlassSpacing.Space8, vertical = GlassSpacing.Space4),
+            style = MaterialTheme.typography.labelSmall,
+            color = Glass.colors.textSecondary
+        )
     }
 }

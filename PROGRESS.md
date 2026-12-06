@@ -74,7 +74,7 @@
   - Added comprehensive API unit tests for tasks, schedules, quizzes, and focus modules (`api/__tests__/`).
   - Verified 100% test passing across `./gradlew assembleDebug test`, `npm test`, and `PYTHONPATH=. venv/bin/pytest`.
 - **PART 11 — Fix list from review in full**:
-  - Updated `ai/.env.example` with `GEMINI_MODEL=gemini-2.5-flash`.
+  - Updated `ai/.env.example` with `GEMINI_MODEL=gemini-3.5-flash-lite` after Render logs showed the previous model was unavailable.
   - Removed hardcoded `ChatResponse` fallback in `ai/app/clients/gemini.py` and raised HTTPException(503) on final failure.
   - Refactored `ClamHustleAccessibilityService` to be Hilt `@AndroidEntryPoint`, removing companion vars and delegating state/blocking checks to `FocusSessionManager`.
   - Built runtime allowlist (own package, default launcher, default dialer, default SMS, `com.android.systemui`).
@@ -86,16 +86,72 @@
   - Added automated unit tests for `shouldBlock` with runtime allowlist and remaining-time calculation.
   - Verified 100% test passing across `./gradlew assembleDebug test`, `npm test`, and `PYTHONPATH=. venv/bin/pytest`.
 - **PART 12 — Render AI failure handling**:
-  - Made Gemini key/model and internal service key required AI settings; confirmed `ai/.env.example` already specifies `GEMINI_MODEL=gemini-2.5-flash`.
+  - Made Gemini key/model and internal service key required AI settings; `ai/.env.example` specifies `GEMINI_MODEL=gemini-3.5-flash-lite`.
   - Added request timeouts, one retry, and safe failure logging for Gemini JSON/text requests; enabled INFO logging at AI service startup.
   - Allowed planner tasks without a subject and verified sessions referencing them remain valid when their session subject is known.
   - Compared quiz, insights, and journal service payloads with their AI request models; no other optional/null field mismatches were found (quiz input is Zod-required/defaulted, insights constructs all fields, and journal body is required).
   - Configured API AI timeout (70 seconds), logged AI upstream failures, and mapped 422, timeout, and other failures to `AI_BAD_REQUEST`, `AI_TIMEOUT`, and `AI_UNAVAILABLE`.
   - Added localized Android AI-timeout messaging with Retry for assistant and insights errors.
   - Added AI client and Gemini retry/logging tests. Verified `pytest` (7 passed), `npm test` (11 suites, 27 tests passed), and Android Kotlin compilation.
+- **PART 12 follow-up — Gemini model availability**:
+  - Updated `ai/.env.example` to use `gemini-3.5-flash-lite` following Render logs reporting `gemini-2.5-flash` as unavailable to this account.
+  - Open TODO: update the AI service's `GEMINI_MODEL` environment variable in Render and redeploy; changing `.env.example` does not change deployed environment settings.
+- Added the Luminous Glass UI skill and component reference under `.claude/skills/luminous-glass-ui/`.
+
+## UI-0 — Luminous Glass design system
+- Replaced the legacy Compose palette with dark/light `GlassColors`, Material color-scheme mapping, shared typography, spacing, and shape tokens.
+- Added theme-aware glass modifiers and reusable focal card, buttons, feature row, progress bar, and navigation dock; updated shared loading, empty, and retryable error states.
+- Connected the saved System/Light/Dark preference to `AppTheme` and configured edge-to-edge system bars.
+- Replaced the bottom bar with route-aware `GlassNavDock`, hid it on nested/immersive destinations, and applied dock clearance to scrolling screens.
+- Migrated Compose screen dimensions and subject colors to theme tokens; removed legacy palette color defaults.
+- Verified `cd android && ./gradlew :app:compileDebugKotlin` and confirmed the requested hardcoded-color grep has matches only in `ui/theme/Theme.kt`. Emulator screenshots were not run.
+
+## UI-1 — Home, Progress, Challenges
+- Corrected Home's task status query from the unsupported `pending` to API-supported `todo`, and scoped sessions to today.
+- Reworked Home around a compact greeting, one next-session/task focal card, open sections with token progress and feature rows, a mood check-in, and an AI recommendation from existing Insights API data.
+- Replaced the Progress synthetic daily trend with actual weekly study aggregates, subject labels, single-line empty states, clear units/time ranges, and current/best streak rows; added a Back app bar.
+- Restyled Challenges as simple rows with progress bars and quiet XP badges; moved Back into the app bar.
+- Routed Home's Plan with AI, mood, and AI-tip actions to their respective destinations.
+- Verified Android Kotlin compilation; emulator screenshots and light/dark device checks were not run.
+
+## UI-2 — Study tab
+- Replaced the Study tab strip with token-colored `PrimaryTabRow` labels and route-derived selection.
+- Reworked Plan into a Monday-to-Sunday date strip and agenda timeline with upcoming, done, and overdue states; the empty day offers Plan with AI and Add session without a duplicate FAB.
+- Converted Tasks to filter chips and compact toggleable rows with subject-color dots, due/priority metadata, swipe-to-delete, overflow actions, and snackbar Undo that restores local and remote tasks.
+- Converted Subjects to rows with token-color markers and exam countdown metadata.
+- Rebuilt Quiz generation as a focal form with a subject dropdown, disabled-state explanations, retryable error feedback, and a visible generation status; history is shown as rows.
+- Added localized strings and a loading status line to AI plan generation.
+- Verified `cd android && ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest`, string-resource uniqueness, `git diff --check`, and no hardcoded colors in the Study screens/components. Emulator light/dark, keyboard, and inset checks were not run.
+
+## UI-3 — Focus
+- Reworked setup with a token-colored Pomodoro/Deep Focus segmented control, duration chips and numeric custom-duration validation, task-name input, focus-theme chips, and the Deep Focus-only strict/app selection rows.
+- Reduced the setup primary action to one `PrimaryButton`; its subtle glow is dark-theme-only. Focus stats are three inline values beneath a divider with loading, empty, and retryable error states.
+- Restyled the running and result screens with selected focus-theme tokens; the timer ring is Canvas/drawWithCache based and has no animated transition, avoiding extra motion under reduced-motion settings.
+- Added hidden-dock nested Focus states and localized the Focus UI. Pause/resume also updates the foreground timer service so both timers remain synchronized.
+- Updated the block screen to follow both the app’s light/dark preference and the selected focus-theme tokens.
+- Fixed the local NavHost scope: it was inside the `focusContent` initializer, causing a self-reference and prematurely closing the setup layout scope.
+- Verified `cd android && ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest`, string-resource uniqueness, `git diff --check`, and no hardcoded colors in Focus UI. Emulator light/dark, navigation-inset, and reduced-motion checks were not run.
+
+## UI-4 — Wellness + Profile
+- Replaced the Assistant tab with a Wellness landing page and a `wellness/assistant` nested route; chat hides both navigation bars, restores its scroll position and draft/history, starts at the latest message on first open, and provides an IME-aware composer, status/typing state, inline retry, and suggested-action navigation.
+- Restyled Mood scoring with accessible selectable emoji, FlowRow tags, and a labelled seven-day Canvas trend; Journal uses date/first-line rows and a dock-hidden nested editor that keeps its draft while navigating.
+- Reworked Insights around a FocalCard summary, non-interactive pattern rows, and actionable recommendation rows; changed Wellness tools to FeatureRows with one-line subtitles and Support last with a phone icon.
+- Rebuilt Profile as a compact identity header and grouped settings rows backed by sheets or the Learning Profile route; timezone selection uses available ZoneIds with the device timezone as its default, and permission rows report current settings with status icons and links to system settings.
+- Changed logout to a TextButton and account deletion to a destructive row with a typed-confirmation dialog.
+- Verified `cd android && ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest`, `git diff --check`, unique string resource names, and no hardcoded colors or dp literals in updated screens. Emulator keyboard/inset and light/dark checks were not run.
+
+## UI-5 — Verify
+- Added light/dark Compose previews at 1.5× font scale for Home, Plan, Focus setup, Assistant thread, and Profile. These are isolated preview compositions using the existing theme/components so they do not require Hilt ViewModels.
+- Added a Compose UI test using the production dock-visibility predicate and actual `GlassNavDock`: it exercises all five top-level selections, dock hiding on `wellness/assistant` and `focus_running`, and Back restoration.
+- Back from a non-strict running focus session now pauses and returns to a resumable Focus setup state; strict focus opens the existing end-confirmation dialog. Back from the result screen dismisses it and restores the dock.
+- Section 11 checklist, item by item:
+  - **Design:** (1) focal point and primary action — not visually verified; (2) card variety — not visually verified; (3) selective glass/glow — not visually verified; (4) whitespace, hierarchy, metadata — not visually verified; (5) icon family and copy — not visually verified; (6) appearance with blur/glow disabled — not visually verified. Previews compiled but were not rendered.
+  - **Theme/components:** (1) hardcoded `Color.Black`, `Color.White`, and raw `Color(0x...)` only appear in `ui/theme/Theme.kt` — pass; (2) theme parity for app bars/cards/dock/dialogs/sheets/drawer/menus/snackbars/fields — not visually verified; (3) back/search/overflow icon visibility across app-bar states — not visually verified; (4) system-bar icon/surface match — not visually verified; (5) contrast targets — not measured; (6) loading/empty/error/disabled/pressed/selected states are present in code, but both-theme rendering is not verified; (7) large fonts/narrow screens/landscape/IME/edge-to-edge — not device-verified.
+  - **Navigation:** (1) dock restricted to top-level routes — static pass; (2) assistant thread dock/composer/insets/no-gap — implementation inspected, runtime insets not verified; (3) Back restoration of dock/selection plus assistant draft/scroll — implementation inspected and test source compiles, runtime not verified; (4) saved tab state/back stack — static pass; (5) dock/composer/FAB/snackbar collision avoidance — not visually verified; (6) light/dark and gesture/three-button behavior — not device-verified.
+- Verified with `cd android && ./gradlew :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin :app:testDebugUnitTest` and `git diff --check`. Android unit tests passed and the instrumentation test source compiled. `adb` is unavailable, so the instrumentation test, rendered previews, emulator screenshots, and runtime checklist checks were not run.
 
 ## Open TODOs
-- None. Project is complete.
+- Set `GEMINI_MODEL=gemini-3.5-flash-lite` in the AI service's Render environment and redeploy.
 
 ## Next Part
-- Completed.
+- Await next requested task.

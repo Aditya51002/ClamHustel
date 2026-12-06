@@ -1,5 +1,7 @@
 package com.example.clamhustel.feature.wellness.ui.relaxation
 
+import com.example.clamhustel.ui.theme.GlassSpacing
+import com.example.clamhustel.core.designsystem.glass.dockContentPadding
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -22,13 +24,17 @@ val groundingSteps = listOf(
 fun GroundingScreen(onComplete: () -> Unit) {
     val checkedState = remember { mutableStateMapOf<Int, Boolean>() }
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier = Modifier.fillMaxSize().padding(GlassSpacing.ScreenHorizontal)) {
         Text("5-4-3-2-1 Grounding Technique", style = MaterialTheme.typography.headlineMedium)
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(GlassSpacing.Space8))
         Text("Work through your senses to bring yourself back to the present moment.", style = MaterialTheme.typography.bodyMedium)
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(GlassSpacing.ScreenHorizontal))
 
-        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = dockContentPadding(),
+            verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
+        ) {
             itemsIndexed(groundingSteps) { index, step ->
                 val checked = checkedState[index] ?: false
                 Card(
@@ -38,7 +44,7 @@ fun GroundingScreen(onComplete: () -> Unit) {
                     )
                 ) {
                     Row(
-                        modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                        modifier = Modifier.padding(GlassSpacing.ScreenHorizontal).fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                     ) {
@@ -55,7 +61,7 @@ fun GroundingScreen(onComplete: () -> Unit) {
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(GlassSpacing.ScreenHorizontal))
         Button(
             onClick = onComplete,
             modifier = Modifier.fillMaxWidth(),

@@ -1,5 +1,6 @@
 package com.example.clamhustel.feature.auth.ui
 
+import com.example.clamhustel.ui.theme.GlassSpacing
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -38,12 +39,12 @@ fun LoginScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(16.dp),
+                .padding(GlassSpacing.ScreenHorizontal),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             Text(text = "ClamHustle", style = MaterialTheme.typography.headlineLarge)
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(GlassSpacing.Space32))
 
             if (uiState.errorMessage != null) {
                 Text(
@@ -51,7 +52,7 @@ fun LoginScreen(
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(GlassSpacing.ScreenHorizontal))
             }
 
             OutlinedTextField(
@@ -60,7 +61,7 @@ fun LoginScreen(
                 label = { Text("Email") },
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(GlassSpacing.ScreenHorizontal))
 
             OutlinedTextField(
                 value = uiState.password,
@@ -69,7 +70,7 @@ fun LoginScreen(
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(GlassSpacing.SectionGap))
 
             if (uiState.isLoading) {
                 CircularProgressIndicator()
@@ -82,7 +83,7 @@ fun LoginScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(GlassSpacing.ScreenHorizontal))
             TextButton(onClick = onNavigateToRegister) {
                 Text("Don't have an account? Register")
             }

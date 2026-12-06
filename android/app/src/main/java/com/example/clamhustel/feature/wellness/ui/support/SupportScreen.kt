@@ -1,5 +1,7 @@
 package com.example.clamhustel.feature.wellness.ui.support
 
+import com.example.clamhustel.ui.theme.GlassSpacing
+import com.example.clamhustel.core.designsystem.glass.dockContentPadding
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -47,14 +49,14 @@ fun SupportScreen(
         locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier = Modifier.fillMaxSize().padding(GlassSpacing.ScreenHorizontal)) {
         Text("Helplines", style = MaterialTheme.typography.headlineMedium)
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(GlassSpacing.Space8))
 
         if (uiState.helplines.isEmpty() && uiState.isLoading) {
             CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
         } else {
-            LazyColumn(modifier = Modifier.weight(1f)) {
+            LazyColumn(modifier = Modifier.weight(1f), contentPadding = dockContentPadding()) {
                 items(uiState.helplines) { helpline ->
                     HelplineCard(helpline) {
                         val intent = Intent(Intent.ACTION_DIAL).apply {
@@ -62,21 +64,21 @@ fun SupportScreen(
                         }
                         context.startActivity(intent)
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(GlassSpacing.Space8))
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(GlassSpacing.ScreenHorizontal))
         Text("Nearby Support", style = MaterialTheme.typography.headlineMedium)
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(GlassSpacing.Space8))
 
         if (uiState.nearbySupport.isEmpty() && uiState.isLoading) {
              CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
         } else if (uiState.nearbySupport.isEmpty()) {
              Text("No nearby support found or permission denied.")
         } else {
-            LazyColumn(modifier = Modifier.weight(1f)) {
+            LazyColumn(modifier = Modifier.weight(1f), contentPadding = dockContentPadding()) {
                 items(uiState.nearbySupport) { support ->
                     NearbySupportCard(support) {
                         val gmmIntentUri = Uri.parse("geo:${support.lat},${support.lon}?q=${Uri.encode(support.name)}")
@@ -84,7 +86,7 @@ fun SupportScreen(
                         mapIntent.setPackage("com.google.android.apps.maps")
                         context.startActivity(mapIntent)
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(GlassSpacing.Space8))
                 }
             }
         }
@@ -94,7 +96,7 @@ fun SupportScreen(
 @Composable
 fun HelplineCard(helpline: SupportResourceDto, onClick: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier = Modifier.padding(GlassSpacing.ScreenHorizontal), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(helpline.name, style = MaterialTheme.typography.titleMedium)
                 Text(helpline.phone ?: "No phone", style = MaterialTheme.typography.bodyMedium)
@@ -108,7 +110,7 @@ fun HelplineCard(helpline: SupportResourceDto, onClick: () -> Unit) {
 @Composable
 fun NearbySupportCard(support: NearbySupportDto, onClick: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(GlassSpacing.ScreenHorizontal)) {
             Text(support.name, style = MaterialTheme.typography.titleMedium)
             support.address?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             support.phone?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }

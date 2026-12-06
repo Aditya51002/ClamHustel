@@ -1,5 +1,6 @@
 package com.example.clamhustel.feature.auth.ui
 
+import com.example.clamhustel.ui.theme.GlassSpacing
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -38,12 +39,12 @@ fun RegisterScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(16.dp),
+                .padding(GlassSpacing.ScreenHorizontal),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             Text(text = "Create Account", style = MaterialTheme.typography.headlineMedium)
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(GlassSpacing.Space32))
 
             if (uiState.errorMessage != null) {
                 Text(
@@ -51,7 +52,7 @@ fun RegisterScreen(
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(GlassSpacing.ScreenHorizontal))
             }
 
             OutlinedTextField(
@@ -60,7 +61,7 @@ fun RegisterScreen(
                 label = { Text("Name") },
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(GlassSpacing.ScreenHorizontal))
 
             OutlinedTextField(
                 value = uiState.email,
@@ -68,7 +69,7 @@ fun RegisterScreen(
                 label = { Text("Email") },
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(GlassSpacing.ScreenHorizontal))
 
             OutlinedTextField(
                 value = uiState.password,
@@ -77,7 +78,7 @@ fun RegisterScreen(
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(GlassSpacing.SectionGap))
 
             if (uiState.isLoading) {
                 CircularProgressIndicator()
@@ -90,7 +91,7 @@ fun RegisterScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(GlassSpacing.ScreenHorizontal))
             TextButton(onClick = onNavigateToLogin) {
                 Text("Already have an account? Login")
             }

@@ -21,6 +21,7 @@ data class QuizzesUiState(
     val difficulty: Int = 3,
     val questionCount: Int = 5,
     val isGenerating: Boolean = false,
+    val generationFailed: Boolean = false,
     val currentQuiz: QuizDto? = null,
     val currentQuestionIndex: Int = 0,
     val selectedAnswers: MutableMap<Int, Int> = mutableMapOf(),
@@ -65,11 +66,11 @@ class QuizzesViewModel @Inject constructor(
     }
 
     fun onSubjectSelected(subjectId: String) {
-        _uiState.update { it.copy(selectedSubjectId = subjectId) }
+        _uiState.update { it.copy(selectedSubjectId = subjectId, generationFailed = false) }
     }
 
     fun onTopicChange(topic: String) {
-        _uiState.update { it.copy(topic = topic) }
+        _uiState.update { it.copy(topic = topic, generationFailed = false) }
     }
 
     fun onDifficultyChange(difficulty: Int) {
@@ -86,7 +87,7 @@ class QuizzesViewModel @Inject constructor(
         val subject = state.subjects.find { (it.remoteId ?: it.localId.toString()) == state.selectedSubjectId } ?: return
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isGenerating = true) }
+            _uiState.update { it.copy(isGenerating = true, generationFailed = false) }
             try {
                 val quiz = studyRepository.generateQuiz(
                     subjectId = state.selectedSubjectId,
@@ -107,7 +108,7 @@ class QuizzesViewModel @Inject constructor(
                 }
                 onReady()
             } catch (_: Exception) {
-                _uiState.update { it.copy(isGenerating = false) }
+                _uiState.update { it.copy(isGenerating = false, generationFailed = true) }
             }
         }
     }

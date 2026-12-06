@@ -4,10 +4,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.example.clamhustel.feature.study.data.local.StudySessionEntity
+import com.example.clamhustel.R
 import com.example.clamhustel.feature.study.ui.quizzes.QuizPlayerScreen
 import com.example.clamhustel.feature.study.ui.quizzes.QuizResultScreen
 import com.example.clamhustel.feature.study.ui.quizzes.QuizzesScreen
@@ -15,52 +17,69 @@ import com.example.clamhustel.feature.study.ui.schedule.PlanPreviewScreen
 import com.example.clamhustel.feature.study.ui.schedule.PlanScreen
 import com.example.clamhustel.feature.study.ui.subjects.SubjectsScreen
 import com.example.clamhustel.feature.study.ui.tasks.TasksScreen
+import com.example.clamhustel.ui.theme.Glass
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StudyScreen(
-    snackbarHostState: SnackbarHostState
+    snackbarHostState: SnackbarHostState,
+    initialRoute: String = "plan",
+    onNestedRouteChanged: (String?) -> Unit = {}
 ) {
     val studyNavController = rememberNavController()
-    var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Plan", "Tasks", "Subjects", "Quizzes")
+    val currentEntry by studyNavController.currentBackStackEntryAsState()
+    val currentRoute = currentEntry?.destination?.route
+    val tabs = listOf(
+        "plan" to stringResource(R.string.study_tab_plan),
+        "tasks" to stringResource(R.string.study_tab_tasks),
+        "subjects" to stringResource(R.string.study_tab_subjects),
+        "quizzes" to stringResource(R.string.study_tab_quizzes)
+    )
+    val selectedTab = tabs.indexOfFirst { it.first == currentRoute }.coerceAtLeast(0)
+
+    LaunchedEffect(currentRoute) {
+        onNestedRouteChanged(currentRoute)
+    }
+
+    LaunchedEffect(initialRoute) {
+        if (currentRoute != null && currentRoute != initialRoute) {
+            studyNavController.navigate(initialRoute) {
+                launchSingleTop = true
+            }
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        TabRow(selectedTabIndex = selectedTab) {
-            tabs.forEachIndexed { index, title ->
+        PrimaryTabRow(
+            selectedTabIndex = selectedTab,
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ) {
+            tabs.forEachIndexed { index, (route, title) ->
                 Tab(
                     selected = selectedTab == index,
                     onClick = {
-                        selectedTab = index
-                        val route = when (index) {
-                            0 -> "plan"
-                            1 -> "tasks"
-                            2 -> "subjects"
-                            else -> "quizzes"
-                        }
                         studyNavController.navigate(route) {
                             popUpTo(studyNavController.graph.startDestinationId) { saveState = true }
                             launchSingleTop = true
                             restoreState = true
                         }
                     },
-                    text = { Text(title) }
+                    text = { Text(title) },
+                    selectedContentColor = Glass.colors.accent,
+                    unselectedContentColor = Glass.colors.textSecondary
                 )
             }
         }
 
         NavHost(
             navController = studyNavController,
-            startDestination = "plan",
+            startDestination = initialRoute,
             modifier = Modifier.weight(1f)
         ) {
             composable("plan") {
                 PlanScreen(
                     onNavigateToAvailability = { studyNavController.navigate("ai_preview") },
-                    onNavigateToPreview = { studyNavController.navigate("ai_preview") },
-                    onStartSession = { session: StudySessionEntity ->
-                        // start session or focus
-                    },
                     snackbarHostState = snackbarHostState
                 )
             }

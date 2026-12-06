@@ -1,5 +1,7 @@
 package com.example.clamhustel.feature.study.ui.schedule
 
+import com.example.clamhustel.ui.theme.GlassSpacing
+import com.example.clamhustel.core.designsystem.glass.dockContentPadding
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -9,8 +11,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.clamhustel.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -31,12 +35,12 @@ fun PlanPreviewScreen(
             )
         },
         bottomBar = {
-            Surface(tonalElevation = 8.dp) {
+            Surface(tonalElevation = GlassSpacing.Space8) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        .padding(GlassSpacing.ScreenHorizontal),
+                    horizontalArrangement = Arrangement.spacedBy(GlassSpacing.ScreenHorizontal)
                 ) {
                     OutlinedButton(
                         onClick = viewModel::regenerate,
@@ -63,8 +67,17 @@ fun PlanPreviewScreen(
                 .padding(padding)
         ) {
             if (uiState.isLoading) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
                     CircularProgressIndicator()
+                    Spacer(Modifier.height(GlassSpacing.ItemGap))
+                    Text(
+                        stringResource(R.string.ai_loading_building_plan),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                 }
             } else if (uiState.sessions.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -74,8 +87,9 @@ fun PlanPreviewScreen(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(GlassSpacing.ScreenHorizontal),
+                    contentPadding = dockContentPadding(),
+                    verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
                 ) {
                     itemsIndexed(uiState.sessions) { index, session ->
                         val startHour = session.startMin / 60
@@ -89,16 +103,16 @@ fun PlanPreviewScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(16.dp),
+                                    .padding(GlassSpacing.ScreenHorizontal),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("Date: ${session.date}", style = MaterialTheme.typography.titleSmall)
-                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Spacer(modifier = Modifier.height(GlassSpacing.Space2))
                                     Text("Time: $timeStr", style = MaterialTheme.typography.bodyMedium)
                                     session.goal?.let {
-                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Spacer(modifier = Modifier.height(GlassSpacing.Space2))
                                         Text("Goal: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }

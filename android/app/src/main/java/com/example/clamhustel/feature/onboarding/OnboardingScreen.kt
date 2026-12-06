@@ -1,5 +1,6 @@
 package com.example.clamhustel.feature.onboarding
 
+import com.example.clamhustel.ui.theme.GlassSpacing
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
@@ -26,13 +27,13 @@ fun OnboardingScreen(
     Scaffold(
         bottomBar = {
             Surface(
-                tonalElevation = 3.dp,
+                tonalElevation = GlassSpacing.Space3,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
+                        .padding(GlassSpacing.ScreenHorizontal),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -63,7 +64,7 @@ fun OnboardingScreen(
                         enabled = !uiState.isLoading
                     ) {
                         if (uiState.isLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                            CircularProgressIndicator(modifier = Modifier.size(GlassSpacing.SectionGap))
                         } else {
                             Text(if (pagerState.currentPage == 2) "Finish" else "Next")
                         }
@@ -92,12 +93,12 @@ fun OnboardingPage1() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .padding(GlassSpacing.SectionGap),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Text("Welcome to ClamHustel", style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(GlassSpacing.ScreenHorizontal))
         Text(
             "Your all-in-one companion for mental wellness, study tracking, and focus. Balance your academic hustle with inner peace.",
             style = MaterialTheme.typography.bodyLarge,
@@ -112,12 +113,12 @@ fun OnboardingPage2() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .padding(GlassSpacing.SectionGap),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Text("Permissions & Privacy", style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(GlassSpacing.ScreenHorizontal))
         Text(
             "ClamHustel may ask for notification permissions to remind you of study sessions, breaks, and daily check-ins. Your data is secure and private.",
             style = MaterialTheme.typography.bodyLarge,
@@ -135,12 +136,12 @@ fun OnboardingPage3(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .padding(GlassSpacing.SectionGap),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Text("Learning Profile", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(GlassSpacing.ScreenHorizontal))
         Text(
             "When do you feel most focused?",
             style = MaterialTheme.typography.titleMedium
@@ -155,7 +156,7 @@ fun OnboardingPage3(
                 )
             }
         }
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(GlassSpacing.ScreenHorizontal))
         Text(
             "Target Weekly Study Hours: ${uiState.weeklyStudyHoursTarget}h",
             style = MaterialTheme.typography.titleMedium

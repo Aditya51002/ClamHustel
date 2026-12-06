@@ -1,54 +1,110 @@
 package com.example.clamhustel.feature.focus.ui
 
+import com.example.clamhustel.ui.theme.GlassSpacing
+import com.example.clamhustel.core.designsystem.glass.dockContentPadding
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
 import com.example.clamhustel.core.network.FocusSessionResponse
+import com.example.clamhustel.core.designsystem.glass.FocalCard
+import com.example.clamhustel.core.designsystem.glass.PrimaryButton
+import com.example.clamhustel.core.designsystem.glass.ambientGlow
 import com.example.clamhustel.feature.focus.domain.PermissionHelper
 import com.example.clamhustel.feature.focus.domain.loadFocusThemes
+import com.example.clamhustel.R
+import com.example.clamhustel.ui.theme.Glass
+import com.example.clamhustel.ui.theme.GlassShapes
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FocusScreen(
-    viewModel: FocusViewModel = hiltViewModel()
+    viewModel: FocusViewModel = hiltViewModel(),
+    onNestedRouteChanged: (String?) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val themes = remember { loadFocusThemes(context) }
     val currentTheme = themes.find { it.id == uiState.selectedThemeId } ?: themes.first()
 
-    val primaryColor = try { Color(android.graphics.Color.parseColor(currentTheme.primaryColor)) } catch (_: Exception) { MaterialTheme.colorScheme.primary }
-    val backgroundColor = try { Color(android.graphics.Color.parseColor(currentTheme.backgroundColor)) } catch (_: Exception) { MaterialTheme.colorScheme.background }
+    val primaryColor = focusThemeColor(currentTheme.primaryColor)
+    val backgroundColor = focusThemeColor(currentTheme.backgroundColor)
+    val focusNavController = rememberNavController()
+    val focusEntry by focusNavController.currentBackStackEntryAsState()
+    val focusRoute = focusEntry?.destination?.route
+    val targetRoute = when {
+        uiState.showResultScreen -> "focus_result"
+        uiState.isRunning && !uiState.isMinimized -> "focus_running"
+        else -> "focus_setup"
+    }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(backgroundColor)
-    ) {
+    LaunchedEffect(targetRoute) {
+        if (focusRoute != null && focusRoute != targetRoute) {
+            focusNavController.navigate(targetRoute) {
+                popUpTo("focus_setup") { inclusive = false }
+                launchSingleTop = true
+            }
+        }
+    }
+    LaunchedEffect(focusRoute) {
+        onNestedRouteChanged(focusRoute?.takeUnless { it == "focus_setup" })
+    }
+    BackHandler(enabled = focusRoute == "focus_running" || focusRoute == "focus_result") {
+        when {
+            focusRoute == "focus_result" -> viewModel.dismissResultScreen()
+            uiState.activeTab == "Deep Focus" && uiState.isStrict ->
+                viewModel.requestEndSession(context)
+            else -> viewModel.minimizePausedSession(context)
+        }
+    }
+
+    val focusContent: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(backgroundColor)
+        ) {
         when {
             uiState.showResultScreen -> {
                 FocusResultScreen(
                     result = uiState.lastSessionResult,
+                    primaryColor = primaryColor,
+                    backgroundColor = backgroundColor,
                     onLogMood = {
                         viewModel.dismissResultScreen()
                     },
@@ -61,208 +117,313 @@ fun FocusScreen(
                 FocusRunningScreen(
                     uiState = uiState,
                     primaryColor = primaryColor,
-                    onPause = { viewModel.pauseSession() },
-                    onResume = { viewModel.resumeSession() },
+                    onPause = { viewModel.pauseSession(context) },
+                    onResume = { viewModel.resumeSession(context) },
                     onEnd = { viewModel.requestEndSession(context) },
                     onConfirmStrictEnd = { viewModel.confirmStrictEnd(context) },
-                    onDismissCooldown = { /* hide cooldown */ }
+                    onDismissCooldown = { viewModel.dismissCooldown() }
                 )
             }
             else -> {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(16.dp)
+                        .padding(GlassSpacing.ScreenHorizontal)
                 ) {
-                    // Segmented Control
+                    if (uiState.isRunning && uiState.isMinimized) {
+                        FocalCard(modifier = Modifier.padding(top = GlassSpacing.SectionGap)) {
+                            Text(
+                                stringResource(R.string.focus_session_paused),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Glass.colors.textSecondary
+                            )
+                            Spacer(modifier = Modifier.height(GlassSpacing.Space8))
+                            Text(
+                                uiState.taskName.ifBlank { stringResource(R.string.focus_session_default_name) },
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                            Spacer(modifier = Modifier.height(GlassSpacing.ItemGap))
+                            PrimaryButton(
+                                text = stringResource(R.string.focus_resume_minimized),
+                                onClick = { viewModel.resumeSession(context) }
+                            )
+                        }
+                    } else {
+                    val customMinutes = uiState.customDurationInput.toIntOrNull()
+                    val invalidDuration = customMinutes == null || customMinutes <= 0 ||
+                        customMinutes > Int.MAX_VALUE / 60
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .padding(4.dp)
+                            .clip(GlassShapes.Pill)
+                            .background(Glass.colors.surfaceQuiet)
+                            .padding(GlassSpacing.Space4)
                     ) {
-                        listOf("Pomodoro", "Deep Focus").forEach { tab ->
-                            val selected = uiState.activeTab == tab
+                        listOf(
+                            "Pomodoro" to stringResource(R.string.focus_mode_pomodoro),
+                            "Deep Focus" to stringResource(R.string.focus_mode_deep)
+                        ).forEach { (mode, label) ->
+                            val selected = uiState.activeTab == mode
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(if (selected) primaryColor else Color.Transparent)
-                                    .clickable { viewModel.setActiveTab(tab) }
-                                    .padding(vertical = 12.dp),
+                                    .clip(GlassShapes.Pill)
+                                    .background(if (selected) Glass.colors.surfaceFocal else Color.Transparent)
+                                    .selectable(
+                                        selected = selected,
+                                        role = Role.Tab,
+                                        onClick = { viewModel.setActiveTab(mode) }
+                                    )
+                                    .heightIn(min = GlassSpacing.ControlTarget),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = tab,
-                                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = FontWeight.Bold
+                                    text = label,
+                                    color = if (selected) primaryColor else Glass.colors.textSecondary,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                                 )
+                                }
                             }
-                        }
-                    }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                        }
+
+                    Spacer(modifier = Modifier.height(GlassSpacing.ScreenHorizontal))
 
                     LazyColumn(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                        contentPadding = dockContentPadding(),
+                        verticalArrangement = Arrangement.spacedBy(GlassSpacing.ScreenHorizontal)
                     ) {
                         item {
-                            // Setup Card
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                            ) {
-                                Column(modifier = Modifier.padding(16.dp)) {
-                                    Text("Duration", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
+                            FocalCard {
+                                    Text(stringResource(R.string.focus_duration), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    Spacer(modifier = Modifier.height(GlassSpacing.Space8))
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)) {
                                         listOf(15, 25, 45, 60).forEach { min ->
-                                            FilterChip(
-                                                selected = uiState.selectedDurationMinutes == min,
-                                                onClick = { viewModel.selectDuration(min) },
-                                                label = { Text("${min}m") }
-                                            )
+                                            item {
+                                                FilterChip(
+                                                    selected = uiState.selectedDurationMinutes == min &&
+                                                        uiState.customDurationInput == min.toString(),
+                                                    onClick = { viewModel.selectDuration(min) },
+                                                    label = { Text(stringResource(R.string.focus_minutes_short, min)) }
+                                                )
+                                            }
                                         }
                                     }
-                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Spacer(modifier = Modifier.height(GlassSpacing.Space8))
                                     OutlinedTextField(
                                         value = uiState.customDurationInput,
                                         onValueChange = { viewModel.updateCustomDuration(it) },
-                                        label = { Text("Custom duration (min)") },
-                                        modifier = Modifier.fillMaxWidth()
+                                        label = { Text(stringResource(R.string.custom_duration_min)) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        isError = invalidDuration,
+                                        supportingText = if (invalidDuration) {
+                                            { Text(stringResource(R.string.focus_duration_invalid)) }
+                                        } else null,
+                                        shape = GlassShapes.Button
                                     )
 
-                                    Spacer(modifier = Modifier.height(16.dp))
-                                    Text("Theme", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Spacer(modifier = Modifier.height(GlassSpacing.ItemGap))
+                                    OutlinedTextField(
+                                        value = uiState.taskName,
+                                        onValueChange = viewModel::updateTaskName,
+                                        label = { Text(stringResource(R.string.focus_task_name)) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        singleLine = true,
+                                        shape = GlassShapes.Button
+                                    )
+
+                                    Spacer(modifier = Modifier.height(GlassSpacing.ScreenHorizontal))
+                                    Text(stringResource(R.string.focus_theme), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    Spacer(modifier = Modifier.height(GlassSpacing.Space8))
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)) {
                                         themes.forEach { theme ->
                                             val isSelected = theme.id == uiState.selectedThemeId
-                                            FilterChip(
-                                                selected = isSelected,
-                                                onClick = { viewModel.setTheme(theme.id) },
-                                                label = { Text(theme.name) }
-                                            )
+                                            item {
+                                                FilterChip(
+                                                    selected = isSelected,
+                                                    onClick = { viewModel.setTheme(theme.id) },
+                                                    label = { Text(theme.name) },
+                                                    leadingIcon = {
+                                                        Box(
+                                                            Modifier.size(GlassSpacing.Space10)
+                                                                .clip(GlassShapes.Pill)
+                                                                .background(focusThemeColor(theme.primaryColor))
+                                                        )
+                                                    }
+                                                )
+                                            }
                                         }
                                     }
 
                                     if (uiState.activeTab == "Deep Focus") {
-                                        Spacer(modifier = Modifier.height(16.dp))
-                                        HorizontalDivider()
-                                        Spacer(modifier = Modifier.height(16.dp))
+                                        Spacer(modifier = Modifier.height(GlassSpacing.ScreenHorizontal))
+                                        HorizontalDivider(color = Glass.colors.borderSubtle)
+                                        Spacer(modifier = Modifier.height(GlassSpacing.ScreenHorizontal))
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Column {
-                                                Text("Strict Mode", fontWeight = FontWeight.Bold)
+                                            Column(Modifier.weight(1f)) {
+                                                Text(stringResource(R.string.focus_strict_title), fontWeight = FontWeight.SemiBold)
                                                 Text(
-                                                    if (uiState.isStrict) "Strict: no pausing, blocking enabled, cooldown on exit."
-                                                    else "Normal: pause anytime, no strict blocking.",
+                                                    stringResource(R.string.focus_strict_explanation),
                                                     style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    color = Glass.colors.textSecondary,
+                                                    maxLines = 1
                                                 )
                                             }
                                             Switch(
                                                 checked = uiState.isStrict,
-                                                onCheckedChange = { viewModel.setStrict(it, context) }
+                                                onCheckedChange = { viewModel.setStrict(it, context) },
+                                                colors = SwitchDefaults.colors(
+                                                    checkedThumbColor = if (primaryColor.luminance() > 0.5f) {
+                                                        Glass.colors.textPrimary
+                                                    } else {
+                                                        Glass.colors.onAccent
+                                                    },
+                                                    checkedTrackColor = primaryColor,
+                                                    uncheckedThumbColor = Glass.colors.textSecondary,
+                                                    uncheckedTrackColor = Glass.colors.surfaceQuiet
+                                                )
                                             )
                                         }
 
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        OutlinedButton(
-                                            onClick = { viewModel.openAppPicker(true) },
+                                        Row(
                                             modifier = Modifier.fillMaxWidth()
+                                                .heightIn(min = GlassSpacing.ControlTarget)
+                                                .clickable { viewModel.openAppPicker(true) },
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)
                                         ) {
-                                            Icon(Icons.AutoMirrored.Filled.List, contentDescription = null)
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text("Apps to block (${uiState.blockedApps.size} selected)")
+                                            Icon(Icons.AutoMirrored.Filled.List, contentDescription = null, tint = Glass.colors.accentMuted)
+                                            Text(
+                                                stringResource(R.string.apps_to_block_format, uiState.blockedApps.size),
+                                                modifier = Modifier.weight(1f),
+                                                color = Glass.colors.textPrimary
+                                            )
                                         }
                                     }
-                                }
                             }
                         }
 
                         item {
-                            // Big Start Button
-                            Button(
-                                onClick = { viewModel.startSession(context) },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(56.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = primaryColor)
-                            ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Start ${uiState.activeTab}", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                            }
+                            PrimaryButton(
+                                text = stringResource(
+                                    if (uiState.isRunning && uiState.isMinimized) {
+                                        R.string.focus_resume_minimized
+                                    } else {
+                                        R.string.focus_start
+                                    }
+                                ),
+                                onClick = {
+                                    if (uiState.isRunning && uiState.isMinimized) {
+                                        viewModel.resumeSession(context)
+                                    } else {
+                                        viewModel.startSession(context)
+                                    }
+                                },
+                                enabled = !invalidDuration,
+                                containerColor = primaryColor,
+                                contentColor = if (primaryColor.luminance() > 0.5f) {
+                                    Glass.colors.textPrimary
+                                } else {
+                                    Glass.colors.onAccent
+                                },
+                                modifier = if (Glass.colors.isDark) {
+                                    Modifier.ambientGlow(primaryColor, alpha = 0.18f)
+                                } else Modifier
+                            )
                         }
 
                         item {
-                            // Focus Stats Card
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                            ) {
-                                Column(modifier = Modifier.padding(16.dp)) {
-                                    Text("Focus Overview (7d)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                    Spacer(modifier = Modifier.height(8.dp))
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                    HorizontalDivider(color = Glass.colors.borderSubtle)
+                                    Spacer(Modifier.height(GlassSpacing.ItemGap))
+                                    Text(stringResource(R.string.focus_stats_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Spacer(modifier = Modifier.height(GlassSpacing.Space8))
                                     val stats = uiState.focusStats
                                     if (uiState.statsLoading) {
-                                        CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)
+                                        ) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(GlassSpacing.IconSize),
+                                                strokeWidth = GlassSpacing.Space2
+                                            )
+                                            Text(
+                                                stringResource(R.string.focus_stats_loading),
+                                                color = Glass.colors.textSecondary
+                                            )
+                                        }
                                     } else if (stats != null) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            StatItem("Total Time", "${stats.totalMinutes} min")
-                                            StatItem("Completion", "${stats.completionRate}%")
-                                            StatItem("Sessions", "${stats.totalSessions}")
+                                            StatItem(stringResource(R.string.focus_stat_minutes), stringResource(R.string.progress_minutes_format, stats.totalMinutes))
+                                            StatItem(stringResource(R.string.focus_stat_completion), stringResource(R.string.focus_percent_format, stats.completionRate))
+                                            StatItem(stringResource(R.string.focus_stat_sessions), stats.totalSessions.toString())
                                         }
-                                        if (stats.topDistractingApps.isNotEmpty()) {
-                                            Spacer(modifier = Modifier.height(12.dp))
-                                            Text("Top Distracting Apps:", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                                            stats.topDistractingApps.forEach { app ->
-                                                Text("• ${app.label ?: app._id} (${app.count} attempts)", style = MaterialTheme.typography.bodySmall)
+                                    } else if (uiState.statsError != null) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
+                                        ) {
+                                            Text(
+                                                stringResource(R.string.focus_stats_error),
+                                                modifier = Modifier.weight(1f),
+                                                color = Glass.colors.textSecondary
+                                            )
+                                            TextButton(onClick = viewModel::loadStats) {
+                                                Text(stringResource(R.string.retry))
                                             }
                                         }
                                     } else {
-                                        Text("No focus stats available.")
+                                        Text(stringResource(R.string.no_focus_stats), color = Glass.colors.textSecondary)
                                     }
-                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+    }
+    }
 
-        if (uiState.showPermissionWizard) {
-            PermissionWizardDialog(
-                step = uiState.permissionStep,
-                onNext = { viewModel.nextPermissionStep() },
-                onDismiss = { viewModel.dismissPermissionWizard() },
-                context = context
-            )
+    NavHost(
+        navController = focusNavController,
+        startDestination = "focus_setup",
+        modifier = Modifier.fillMaxSize()
+    ) {
+        listOf("focus_setup", "focus_running", "focus_result").forEach { route ->
+            composable(route) { focusContent() }
         }
+    }
 
-        if (uiState.showAppPicker) {
-            AppPickerDialog(
-                currentBlocked = uiState.blockedApps,
-                onSave = { apps ->
-                    viewModel.setBlockedApps(apps)
-                    viewModel.openAppPicker(false)
-                },
-                onDismiss = { viewModel.openAppPicker(false) },
-                context = context
-            )
-        }
+    if (uiState.showPermissionWizard) {
+        PermissionWizardDialog(
+            step = uiState.permissionStep,
+            onNext = { viewModel.nextPermissionStep() },
+            onDismiss = { viewModel.dismissPermissionWizard() },
+            context = context
+        )
+    }
+
+    if (uiState.showAppPicker) {
+        AppPickerDialog(
+            currentBlocked = uiState.blockedApps,
+            onSave = { apps ->
+                viewModel.setBlockedApps(apps)
+                viewModel.openAppPicker(false)
+            },
+            onDismiss = { viewModel.openAppPicker(false) },
+            context = context
+        )
     }
 }
 
@@ -282,16 +443,16 @@ fun PermissionWizardDialog(
     context: android.content.Context
 ) {
     val titles = listOf(
-        "1. Accessibility Service",
-        "2. Usage Access",
-        "3. Notifications",
-        "4. Battery Optimization"
+        stringResource(R.string.permission_accessibility_title),
+        stringResource(R.string.permission_usage_title),
+        stringResource(R.string.permission_notification_title),
+        stringResource(R.string.permission_battery_title)
     )
     val descriptions = listOf(
-        "Required to detect when distracting apps are opened and block them during Deep Focus sessions.",
-        "Required to monitor active app usage and enforce focus rules.",
-        "Required to show ongoing focus timer in the notification shade.",
-        "Required to keep the focus timer running reliably in the background without being killed."
+        stringResource(R.string.permission_accessibility_desc),
+        stringResource(R.string.permission_usage_desc),
+        stringResource(R.string.permission_notification_desc),
+        stringResource(R.string.permission_battery_desc)
     )
 
     AlertDialog(
@@ -300,7 +461,7 @@ fun PermissionWizardDialog(
         text = {
             Column {
                 Text(descriptions[step])
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(GlassSpacing.ScreenHorizontal))
                 val granted = when (step) {
                     0 -> PermissionHelper.isAccessibilityEnabled(context)
                     1 -> PermissionHelper.isUsageAccessGranted(context)
@@ -308,9 +469,9 @@ fun PermissionWizardDialog(
                     else -> PermissionHelper.isBatteryOptimizationIgnored(context)
                 }
                 Text(
-                    if (granted) "Status: GRANTED" else "Status: NOT GRANTED",
+                    stringResource(if (granted) R.string.permission_status_granted else R.string.permission_status_not_granted),
                     fontWeight = FontWeight.Bold,
-                    color = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                    color = if (granted) Glass.colors.accent else MaterialTheme.colorScheme.error
                 )
             }
         },
@@ -324,12 +485,12 @@ fun PermissionWizardDialog(
                 }
                 onNext()
             }) {
-                Text("Open Setting / Next")
+                Text(stringResource(R.string.open_setting_next))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Skip / Close")
+                Text(stringResource(R.string.skip_close))
             }
         }
     )
@@ -355,17 +516,17 @@ fun AppPickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Select Apps to Block") },
+        title = { Text(stringResource(R.string.select_apps_to_block)) },
         text = {
-            Column(modifier = Modifier.height(400.dp)) {
+            Column(modifier = Modifier.height(GlassSpacing.Space400)) {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    label = { Text("Search apps") },
+                    label = { Text(stringResource(R.string.search_apps)) },
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(modifier = Modifier.height(8.dp))
-                LazyColumn(modifier = Modifier.weight(1f)) {
+                Spacer(modifier = Modifier.height(GlassSpacing.Space8))
+                LazyColumn(modifier = Modifier.weight(1f), contentPadding = dockContentPadding()) {
                     items(filteredApps) { app ->
                         val pkg = app.packageName
                         val label = app.loadLabel(pm).toString()
@@ -376,7 +537,7 @@ fun AppPickerDialog(
                                 .clickable {
                                     selected = if (isChecked) selected - pkg else selected + pkg
                                 }
-                                .padding(vertical = 8.dp),
+                                .padding(vertical = GlassSpacing.Space8),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Checkbox(
@@ -385,7 +546,7 @@ fun AppPickerDialog(
                                     selected = if (checked) selected + pkg else selected - pkg
                                 }
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(GlassSpacing.Space8))
                             Text(label, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
@@ -394,12 +555,12 @@ fun AppPickerDialog(
         },
         confirmButton = {
             Button(onClick = { onSave(selected) }) {
-                Text("Save")
+                Text(stringResource(R.string.save))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.cancel))
             }
         }
     )
@@ -418,12 +579,15 @@ fun FocusRunningScreen(
     val minutes = uiState.timeLeftSec / 60
     val seconds = uiState.timeLeftSec % 60
     val timeStr = String.format("%02d:%02d", minutes, seconds)
-    val progress = uiState.timeLeftSec.toFloat() / uiState.totalPlannedSec.toFloat()
+    val progress = if (uiState.totalPlannedSec > 0) {
+        (uiState.timeLeftSec.toFloat() / uiState.totalPlannedSec.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+    val trackColor = Glass.colors.borderSubtle
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .padding(GlassSpacing.SectionGap),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -431,97 +595,143 @@ fun FocusRunningScreen(
             verticalArrangement = Arrangement.Center
         ) {
             Text(
-                text = uiState.activeTab,
+                text = stringResource(
+                    if (uiState.activeTab == "Deep Focus") R.string.focus_mode_deep else R.string.focus_mode_pomodoro
+                ),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = primaryColor
+                color = Glass.colors.textPrimary
             )
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(GlassSpacing.SectionGap))
 
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.size(220.dp)
+                modifier = Modifier.size(GlassSpacing.Space220)
             ) {
-                CircularProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier.fillMaxSize(),
-                    color = primaryColor,
-                    strokeWidth = 12.dp,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant
-                )
+                Canvas(
+                    modifier = Modifier.fillMaxSize().drawWithCache {
+                        val strokeWidth = GlassSpacing.ItemGap.toPx()
+                        val arcSize = androidx.compose.ui.geometry.Size(
+                            size.width - strokeWidth,
+                            size.height - strokeWidth
+                        )
+                        val arcTopLeft = Offset(strokeWidth / 2f, strokeWidth / 2f)
+                        onDrawBehind {
+                            drawArc(
+                                color = trackColor,
+                                startAngle = -90f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                topLeft = arcTopLeft,
+                                size = arcSize,
+                                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                            )
+                            drawArc(
+                                color = primaryColor,
+                                startAngle = -90f,
+                                sweepAngle = 360f * progress,
+                                useCenter = false,
+                                topLeft = arcTopLeft,
+                                size = arcSize,
+                                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                            )
+                        }
+                    }
+                ) {}
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = timeStr,
                         style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = Glass.colors.textPrimary
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(GlassSpacing.Space4))
                     Text(
-                        text = if (uiState.isPaused) "PAUSED" else "Remaining",
+                        text = stringResource(if (uiState.isPaused) R.string.focus_paused else R.string.focus_remaining),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = Glass.colors.textSecondary
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(32.dp))
-            Text("Distractions blocked: ${uiState.distractionCount}", style = MaterialTheme.typography.bodyMedium)
+            Spacer(modifier = Modifier.height(GlassSpacing.Space32))
+            Text(
+                uiState.taskName.ifBlank { stringResource(R.string.focus_session_default_name) },
+                style = MaterialTheme.typography.titleMedium,
+                color = Glass.colors.textPrimary
+            )
+            Spacer(modifier = Modifier.height(GlassSpacing.Space8))
+            Text(
+                stringResource(R.string.focus_distractions_count, uiState.distractionCount),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Glass.colors.textSecondary
+            )
 
-            Spacer(modifier = Modifier.height(48.dp))
+            Spacer(modifier = Modifier.height(GlassSpacing.ControlTarget))
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(GlassSpacing.ScreenHorizontal),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (uiState.activeTab != "Deep Focus" || !uiState.isStrict) {
                     Button(
                         onClick = { if (uiState.isPaused) onResume() else onPause() },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface)
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Glass.colors.surfaceRaised,
+                            contentColor = Glass.colors.textPrimary
+                        ),
+                        modifier = Modifier.heightIn(min = GlassSpacing.ControlTarget)
                     ) {
-                        Text(if (uiState.isPaused) "Resume" else "Pause")
+                        Text(stringResource(if (uiState.isPaused) R.string.focus_resume else R.string.focus_pause))
                     }
                 }
 
                 Button(
                     onClick = onEnd,
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier.heightIn(min = GlassSpacing.ControlTarget)
                 ) {
-                    Text("End Session")
+                    Text(stringResource(R.string.end_session))
                 }
             }
         }
 
         if (uiState.requiresCooldown) {
             var confirmText by remember { mutableStateOf("") }
+            val confirmationPhrase = stringResource(R.string.type_i_am_focused)
             AlertDialog(
-                onDismissRequest = {},
-                title = { Text("End Strict Session Early?") },
+                onDismissRequest = onDismissCooldown,
+                title = { Text(stringResource(R.string.end_strict_session_title)) },
                 text = {
                     Column {
-                        Text("Strict mode requires typing 'I AM FOCUSED' to end early.")
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(stringResource(R.string.end_strict_session_message))
+                        Spacer(modifier = Modifier.height(GlassSpacing.Space8))
                         OutlinedTextField(
                             value = confirmText,
                             onValueChange = { confirmText = it },
-                            label = { Text("Type I AM FOCUSED") }
+                            label = { Text(stringResource(R.string.type_i_am_focused)) },
+                            shape = GlassShapes.Button
                         )
                     }
                 },
                 confirmButton = {
                     Button(
                         onClick = {
-                            if (confirmText.trim().uppercase() == "I AM FOCUSED") {
+                            if (confirmText.trim().equals(confirmationPhrase, ignoreCase = true)) {
                                 onConfirmStrictEnd()
                             }
                         },
-                        enabled = confirmText.trim().uppercase() == "I AM FOCUSED"
+                        enabled = confirmText.trim().equals(confirmationPhrase, ignoreCase = true)
                     ) {
-                        Text("Confirm End")
+                        Text(stringResource(R.string.confirm_end))
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = onDismissCooldown) {
-                        Text("Continue Focusing")
+                        Text(stringResource(R.string.continue_focusing))
                     }
                 }
             )
@@ -532,58 +742,78 @@ fun FocusRunningScreen(
 @Composable
 fun FocusResultScreen(
     result: FocusSessionResponse?,
+    primaryColor: Color,
+    backgroundColor: Color,
     onLogMood: () -> Unit,
     onDone: () -> Unit
 ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .background(backgroundColor)
+            .padding(GlassSpacing.SectionGap),
         contentAlignment = Alignment.Center
     ) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
+        FocalCard {
             Column(
-                modifier = Modifier.padding(24.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(
                     imageVector = Icons.Default.CheckCircle,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(64.dp)
+                    tint = primaryColor,
+                    modifier = Modifier.size(GlassSpacing.Space64)
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(GlassSpacing.ScreenHorizontal))
                 Text(
-                    text = if (result?.completed == true) "Focus Session Completed!" else "Session Ended",
+                    text = stringResource(
+                        if (result?.completed == true) R.string.focus_result_completed else R.string.focus_result_ended
+                    ),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    color = Glass.colors.textPrimary
                 )
-                Spacer(modifier = Modifier.height(16.dp))
-                Text("Minutes Focused: ${result?.actualMin ?: 0} min", style = MaterialTheme.typography.bodyLarge)
-                Text("Distractions: ${result?.distractionCount ?: 0}", style = MaterialTheme.typography.bodyLarge)
-                Text("XP Earned: +${(result?.actualMin ?: 0) * 2}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Spacer(modifier = Modifier.height(GlassSpacing.ScreenHorizontal))
+                Text(
+                    stringResource(R.string.focus_result_minutes, result?.actualMin ?: 0),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Glass.colors.textPrimary
+                )
+                Text(
+                    stringResource(R.string.focus_distractions_count, result?.distractionCount ?: 0),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Glass.colors.textPrimary
+                )
+                Text(
+                    stringResource(R.string.focus_result_xp, (result?.actualMin ?: 0) * 2),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = primaryColor
+                )
 
-                Spacer(modifier = Modifier.height(32.dp))
+                Spacer(modifier = Modifier.height(GlassSpacing.Space32))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    horizontalArrangement = Arrangement.spacedBy(GlassSpacing.ScreenHorizontal)
                 ) {
                     OutlinedButton(
                         onClick = onLogMood,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).heightIn(min = GlassSpacing.ControlTarget)
                     ) {
-                        Text("Log Mood")
+                        Text(stringResource(R.string.log_mood))
                     }
                     Button(
                         onClick = onDone,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).heightIn(min = GlassSpacing.ControlTarget),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = primaryColor,
+                            contentColor = if (primaryColor.luminance() > 0.5f) Glass.colors.textPrimary else Glass.colors.onAccent
+                        )
                     ) {
-                        Text("Done")
+                        Text(stringResource(R.string.done))
                     }
                 }
             }

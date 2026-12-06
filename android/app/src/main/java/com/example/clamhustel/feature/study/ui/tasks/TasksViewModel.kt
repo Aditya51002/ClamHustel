@@ -168,9 +168,11 @@ class TasksViewModel @Inject constructor(
         }
     }
 
-    fun deleteTask(task: TaskEntity) {
-        viewModelScope.launch {
-            studyRepository.deleteTask(task)
-        }
+    suspend fun deleteTask(task: TaskEntity): Boolean {
+        return studyRepository.deleteTask(task)
+    }
+
+    suspend fun restoreTask(task: TaskEntity, remoteWasDeleted: Boolean) {
+        studyRepository.restoreTask(task, remoteWasDeleted)
     }
 }

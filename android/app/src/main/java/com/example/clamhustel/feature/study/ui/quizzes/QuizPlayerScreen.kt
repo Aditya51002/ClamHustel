@@ -1,5 +1,6 @@
 package com.example.clamhustel.feature.study.ui.quizzes
 
+import com.example.clamhustel.ui.theme.GlassSpacing
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -39,10 +40,10 @@ fun QuizPlayerScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(24.dp),
+                    .padding(GlassSpacing.SectionGap),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(GlassSpacing.ScreenHorizontal)) {
                     // Progress bar
                     LinearProgressIndicator(
                         progress = { (qIndex + 1).toFloat() / total },
@@ -62,7 +63,7 @@ fun QuizPlayerScreen(
                         ) {
                             Text(
                                 text = "${('A' + optIdx)}. $option",
-                                modifier = Modifier.padding(16.dp),
+                                modifier = Modifier.padding(GlassSpacing.ScreenHorizontal),
                                 style = MaterialTheme.typography.bodyLarge
                             )
                         }
@@ -78,7 +79,7 @@ fun QuizPlayerScreen(
                             Text("Previous")
                         }
                     } else {
-                        Spacer(modifier = Modifier.width(1.dp))
+                        Spacer(modifier = Modifier.width(GlassSpacing.Space1))
                     }
 
                     if (qIndex < total - 1) {
@@ -94,7 +95,7 @@ fun QuizPlayerScreen(
                             enabled = selectedOption != null && !uiState.isGenerating
                         ) {
                             if (uiState.isGenerating) {
-                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                CircularProgressIndicator(modifier = Modifier.size(GlassSpacing.Space20), strokeWidth = GlassSpacing.Space2)
                             } else {
                                 Text("Submit Quiz")
                             }

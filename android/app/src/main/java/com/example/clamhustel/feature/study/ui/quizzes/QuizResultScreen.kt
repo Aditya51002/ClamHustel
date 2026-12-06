@@ -1,5 +1,7 @@
 package com.example.clamhustel.feature.study.ui.quizzes
 
+import com.example.clamhustel.ui.theme.GlassSpacing
+import com.example.clamhustel.core.designsystem.glass.dockContentPadding
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -34,14 +36,14 @@ fun QuizResultScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(GlassSpacing.ScreenHorizontal),
+                verticalArrangement = Arrangement.spacedBy(GlassSpacing.ScreenHorizontal)
             ) {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
-                        modifier = Modifier.padding(24.dp),
+                        modifier = Modifier.padding(GlassSpacing.SectionGap),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
                     ) {
                         Text("Score: ${result.score}%", style = MaterialTheme.typography.headlineMedium)
                         Text("Correct Answers: ${result.correctCount} / ${result.total}", style = MaterialTheme.typography.bodyLarge)
@@ -52,13 +54,14 @@ fun QuizResultScreen(
 
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    contentPadding = dockContentPadding(),
+                    verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
                 ) {
                     itemsIndexed(result.questionsWithExplanations) { index, q ->
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                modifier = Modifier.padding(GlassSpacing.ScreenHorizontal),
+                                verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
                             ) {
                                 Text("Q${index + 1}: ${q.text}", style = MaterialTheme.typography.titleSmall)
                                 Text("Correct Option: ${('A' + q.correctIndex)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)

@@ -1,54 +1,81 @@
 package com.example.clamhustel.feature.wellness.ui.assistant
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.clamhustel.R
+import com.example.clamhustel.ui.theme.Glass
+import com.example.clamhustel.ui.theme.GlassShapes
+import com.example.clamhustel.ui.theme.GlassSpacing
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AssistantScreen(
+    onBack: () -> Unit,
     onNavigateToSupport: () -> Unit,
     onPerformAction: (String) -> Unit,
-    viewModel: AssistantViewModel = hiltViewModel(),
-    snackbarHostState: SnackbarHostState
+    viewModel: AssistantViewModel
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val listState = rememberLazyListState()
+    val initialScroll = viewModel.chatScrollPosition(uiState.messages.lastIndex)
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = initialScroll.first,
+        initialFirstVisibleItemScrollOffset = initialScroll.second
+    )
+    val coroutineScope = rememberCoroutineScope()
+    val sendContentDescription = stringResource(R.string.assistant_send_desc)
+    var previousMessageCount by remember { mutableIntStateOf(uiState.messages.size) }
+    var newMessages by remember { mutableIntStateOf(0) }
+    val nearBottom by remember {
+        derivedStateOf {
+            val lastIndex = uiState.messages.lastIndex
+            listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= lastIndex - 1 } ?: true
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.eventFlow.collectLatest { event ->
             when (event) {
-                is AssistantEvent.ShowSnackbar -> snackbarHostState.showSnackbar(event.message)
                 is AssistantEvent.PerformAction -> onPerformAction(event.actionType)
             }
         }
     }
 
     LaunchedEffect(uiState.messages.size) {
-        if (uiState.messages.isNotEmpty()) {
-            listState.animateScrollToItem(uiState.messages.size - 1)
+        if (previousMessageCount == uiState.messages.size) return@LaunchedEffect
+        previousMessageCount = uiState.messages.size
+        val lastMessageIsUser = uiState.messages.lastOrNull()?.isUser == true
+        if (nearBottom || lastMessageIsUser) {
+            if (uiState.messages.isNotEmpty()) listState.animateScrollToItem(uiState.messages.lastIndex)
+            newMessages = 0
+        } else {
+            newMessages += 1
         }
     }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collect { (index, offset) -> viewModel.saveChatScrollPosition(index, offset) }
+    }
 
-    // Crisis Override
     if (uiState.isCrisis) {
         CrisisSheet(
             onNavigateToSupport = onNavigateToSupport,
@@ -57,132 +84,245 @@ fun AssistantScreen(
         return
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
-            contentPadding = PaddingValues(vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(uiState.messages) { message ->
-                MessageBubble(message)
-            }
-            if (uiState.isLoading) {
-                item {
-                    Row(
-                        modifier = Modifier.padding(16.dp).fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.ai_loading_generating),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding()
+    ) {
+        TopAppBar(
+            title = {
+                Column {
+                    Text(stringResource(R.string.assistant_title), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        stringResource(if (uiState.isLoading) R.string.assistant_status_thinking else R.string.assistant_status_ready),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Glass.colors.textSecondary
+                    )
+                }
+            },
+            navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.back)
+                    )
+                }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = Glass.colors.canvas,
+                titleContentColor = Glass.colors.textPrimary,
+                navigationIconContentColor = Glass.colors.textPrimary
+            )
+        )
+
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = GlassSpacing.ScreenHorizontal),
+                contentPadding = PaddingValues(vertical = GlassSpacing.ItemGap),
+                verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
+            ) {
+                items(uiState.messages, key = { it.id }) { message ->
+                    MessageBubble(message)
+                }
+                if (uiState.isLoading) {
+                    item(key = "typing") { TypingIndicator() }
+                }
+                if (uiState.errorMessage != null) {
+                    item(key = "assistant-error") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(GlassShapes.Button)
+                                .background(Glass.colors.surfaceQuiet)
+                                .padding(GlassSpacing.ItemGap),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
+                        ) {
+                            Text(
+                                text = if (uiState.aiTimeout) {
+                                    stringResource(R.string.ai_timeout_message)
+                                } else {
+                                    uiState.errorMessage.orEmpty()
+                                },
+                                modifier = Modifier.weight(1f),
+                                color = Glass.colors.textPrimary
+                            )
+                            TextButton(
+                                onClick = viewModel::retryLastMessage,
+                                enabled = !uiState.isLoading
+                            ) {
+                                Text(stringResource(R.string.retry))
+                            }
+                        }
                     }
                 }
-            }
-            if (uiState.suggestedActions.isNotEmpty()) {
-                item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(uiState.suggestedActions) { action ->
-                            SuggestionChip(
-                                onClick = { viewModel.onActionSelected(action) },
-                                label = { Text(action.replace("_", " ")) }
-                            )
+                if (uiState.suggestedActions.isNotEmpty()) {
+                    item(key = "suggested-actions") {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space8),
+                            verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
+                        ) {
+                            uiState.suggestedActions.forEach { action ->
+                                SuggestionChip(
+                                    onClick = { viewModel.onActionSelected(action) },
+                                    label = { Text(actionLabel(action)) }
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        if (uiState.aiTimeout) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.ai_timeout_message),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                TextButton(onClick = viewModel::retryLastMessage) {
-                    Text(stringResource(R.string.retry))
+            if (newMessages > 0) {
+                TextButton(
+                    onClick = {
+                        if (uiState.messages.isNotEmpty()) {
+                            coroutineScope.launch {
+                                listState.animateScrollToItem(uiState.messages.lastIndex)
+                            }
+                        }
+                        newMessages = 0
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                ) {
+                    Text(stringResource(R.string.assistant_new_messages))
                 }
             }
         }
 
-        Surface(tonalElevation = 4.dp) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .border(GlassSpacing.Space1, Glass.colors.borderSubtle),
+            color = Glass.colors.surfaceSolid
+        ) {
             Row(
-                modifier = Modifier.padding(8.dp).fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.padding(GlassSpacing.Space8),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
             ) {
                 OutlinedTextField(
                     value = uiState.inputText,
                     onValueChange = viewModel::onInputChanged,
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text("Ask something...") },
-                    maxLines = 3
+                    placeholder = { Text(stringResource(R.string.assistant_placeholder)) },
+                    maxLines = 3,
+                    enabled = !uiState.isLoading,
+                    shape = GlassShapes.Button
                 )
-                Spacer(modifier = Modifier.width(8.dp))
                 IconButton(
                     onClick = viewModel::sendMessage,
-                    enabled = uiState.inputText.isNotBlank() && !uiState.isLoading
+                    enabled = uiState.inputText.isNotBlank() && !uiState.isLoading,
+                    modifier = Modifier
+                        .size(GlassSpacing.ControlTarget)
+                        .semantics {
+                            contentDescription = sendContentDescription
+                        }
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
+                    if (uiState.isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(GlassSpacing.IconSize),
+                            strokeWidth = GlassSpacing.Space2
+                        )
+                    } else {
+                        Icon(
+                            Icons.AutoMirrored.Filled.Send,
+                            contentDescription = null,
+                            tint = if (uiState.inputText.isNotBlank()) Glass.colors.accent else Glass.colors.textTertiary
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun actionLabel(action: String): String = when (action) {
+    "START_FOCUS" -> stringResource(R.string.assistant_action_focus)
+    "OPEN_BREATHING" -> stringResource(R.string.assistant_action_breathing)
+    "LOG_MOOD" -> stringResource(R.string.assistant_action_mood)
+    "PLAN_STUDY" -> stringResource(R.string.assistant_action_plan)
+    else -> action.replace("_", " ")
+}
+
+@Composable
+private fun TypingIndicator() {
+    Row(
+        modifier = Modifier.padding(vertical = GlassSpacing.Space8),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
+    ) {
+        repeat(3) {
+            Box(
+                Modifier
+                    .size(GlassSpacing.Space4)
+                    .clip(GlassShapes.Pill)
+                    .background(Glass.colors.accentMuted)
+            )
+        }
+        Text(
+            stringResource(R.string.assistant_status_thinking),
+            color = Glass.colors.textSecondary,
+            style = MaterialTheme.typography.bodySmall
+        )
     }
 }
 
 @Composable
 fun MessageBubble(message: AssistantMessage) {
     val alignment = if (message.isUser) Alignment.CenterEnd else Alignment.CenterStart
-    val color = if (message.isUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer
-    val shape = if (message.isUser) {
-        RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp)
-    } else {
-        RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp)
-    }
+    val background = if (message.isUser) Glass.colors.accent else Glass.colors.surfaceRaised
+    val foreground = if (message.isUser) Glass.colors.onAccent else Glass.colors.textPrimary
 
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = alignment) {
-        Box(
+        Text(
+            text = message.content,
             modifier = Modifier
-                .widthIn(max = 280.dp)
-                .background(color, shape)
-                .padding(12.dp)
-        ) {
-            Text(message.content, color = MaterialTheme.colorScheme.onSurface)
-        }
+                .widthIn(max = GlassSpacing.Space280)
+                .clip(GlassShapes.Button)
+                .background(background)
+                .padding(horizontal = GlassSpacing.ItemGap, vertical = GlassSpacing.Space8),
+            color = foreground,
+            style = MaterialTheme.typography.bodyMedium
+        )
     }
 }
 
 @Composable
 fun CrisisSheet(onNavigateToSupport: () -> Unit, onDismiss: () -> Unit) {
     Column(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer).padding(24.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.errorContainer)
+            .padding(GlassSpacing.SectionGap),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text("You are not alone", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onErrorContainer)
-        Spacer(modifier = Modifier.height(16.dp))
-        Text("It sounds like you might be going through a very difficult time. Support is available right now.",
-            color = MaterialTheme.colorScheme.onErrorContainer, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        Spacer(modifier = Modifier.height(32.dp))
-
+        Text(
+            stringResource(R.string.assistant_crisis_title),
+            style = MaterialTheme.typography.headlineLarge,
+            color = MaterialTheme.colorScheme.onErrorContainer
+        )
+        Spacer(modifier = Modifier.height(GlassSpacing.ScreenHorizontal))
+        Text(
+            stringResource(R.string.assistant_crisis_message),
+            color = MaterialTheme.colorScheme.onErrorContainer
+        )
+        Spacer(modifier = Modifier.height(GlassSpacing.Space32))
         Button(
             onClick = onNavigateToSupport,
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
         ) {
-            Text("Find Helplines Now")
+            Text(stringResource(R.string.assistant_crisis_helplines))
         }
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(GlassSpacing.ScreenHorizontal))
         TextButton(onClick = onDismiss) {
-            Text("Go back to chat", color = MaterialTheme.colorScheme.onErrorContainer)
+            Text(stringResource(R.string.assistant_crisis_back), color = MaterialTheme.colorScheme.onErrorContainer)
         }
     }
 }

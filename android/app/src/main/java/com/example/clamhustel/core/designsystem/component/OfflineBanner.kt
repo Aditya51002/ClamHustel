@@ -1,5 +1,6 @@
 package com.example.clamhustel.core.designsystem.component
 
+import com.example.clamhustel.ui.theme.GlassSpacing
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -22,7 +23,7 @@ fun OfflineBanner(isConnected: Boolean) {
             modifier = Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.errorContainer)
-                .padding(vertical = 4.dp, horizontal = 16.dp),
+                .padding(vertical = GlassSpacing.Space4, horizontal = GlassSpacing.ScreenHorizontal),
             contentAlignment = Alignment.Center
         ) {
             Text(

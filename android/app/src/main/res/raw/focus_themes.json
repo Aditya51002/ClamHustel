@@ -2,13 +2,13 @@
   {
     "id": "default",
     "name": "Serene Blue",
-    "primaryColor": "#3b82f6",
-    "backgroundColor": "#eff6ff"
+    "primaryColor": "accent",
+    "backgroundColor": "canvas"
   },
   {
     "id": "forest",
     "name": "Pine Forest",
-    "primaryColor": "#10b981",
-    "backgroundColor": "#ecfdf5"
+    "primaryColor": "accentAlt",
+    "backgroundColor": "canvas"
   }
 ]

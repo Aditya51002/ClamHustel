@@ -6,6 +6,8 @@ import com.example.clamhustel.core.datastore.UserPreferencesManager
 import com.example.clamhustel.core.network.*
 import com.example.clamhustel.feature.wellness.data.remote.WellnessApiService
 import com.example.clamhustel.feature.wellness.data.remote.MoodSummaryResponse
+import com.example.clamhustel.feature.wellness.data.remote.InsightsResponse
+import java.time.LocalDate
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -41,8 +43,11 @@ class HomeViewModel @Inject constructor(
     private val _wellnessState = MutableStateFlow<SectionState<MoodSummaryResponse>>(SectionState.Loading)
     val wellnessState: StateFlow<SectionState<MoodSummaryResponse>> = _wellnessState.asStateFlow()
 
-    private val _focusStatsState = MutableStateFlow<SectionState<FocusStatsDto>>(SectionState.Loading)
-    val focusStatsState: StateFlow<SectionState<FocusStatsDto>> = _focusStatsState.asStateFlow()
+    private val _insightsState = MutableStateFlow<SectionState<InsightsResponse>>(SectionState.Loading)
+    val insightsState: StateFlow<SectionState<InsightsResponse>> = _insightsState.asStateFlow()
+
+    private val _userState = MutableStateFlow<SectionState<UserProfileDto>>(SectionState.Loading)
+    val userState: StateFlow<SectionState<UserProfileDto>> = _userState.asStateFlow()
 
     private val _celebratedLevel = MutableStateFlow<Int?>(null)
     val celebratedLevel: StateFlow<Int?> = _celebratedLevel.asStateFlow()
@@ -56,7 +61,8 @@ class HomeViewModel @Inject constructor(
         loadDailyGoal()
         loadScheduleTasks()
         loadWellness()
-        loadFocusStats()
+        loadInsights()
+        loadUser()
     }
 
     fun loadOverview() {
@@ -94,8 +100,9 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             _scheduleTasksState.value = SectionState.Loading
             try {
-                val sched = mainApiService.getSchedules()
-                val tasks = mainApiService.getTasks(status = "pending")
+                val today = LocalDate.now().toString()
+                val sched = mainApiService.getSchedules(from = today, to = today)
+                val tasks = mainApiService.getTasks(status = "todo")
                 _scheduleTasksState.value = SectionState.Success(
                     ScheduleTasksData(schedules = sched.sessions, tasks = tasks.tasks)
                 )
@@ -117,14 +124,23 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    fun loadFocusStats() {
+    fun loadInsights() {
         viewModelScope.launch {
-            _focusStatsState.value = SectionState.Loading
+            _insightsState.value = SectionState.Loading
             try {
-                val stats = mainApiService.getFocusStats(7)
-                _focusStatsState.value = SectionState.Success(stats)
+                _insightsState.value = SectionState.Success(wellnessApiService.getInsights(7))
             } catch (e: Exception) {
-                _focusStatsState.value = SectionState.Error(e.localizedMessage ?: "Failed to load focus stats")
+                _insightsState.value = SectionState.Error(e.localizedMessage ?: "Failed to load AI tip")
+            }
+        }
+    }
+
+    private fun loadUser() {
+        viewModelScope.launch {
+            try {
+                _userState.value = SectionState.Success(mainApiService.getMe().user)
+            } catch (e: Exception) {
+                _userState.value = SectionState.Error(e.localizedMessage ?: "Failed to load profile")
             }
         }
     }

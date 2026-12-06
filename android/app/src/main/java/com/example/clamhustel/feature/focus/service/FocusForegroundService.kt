@@ -32,10 +32,14 @@ class FocusForegroundService : Service() {
     private var startedAt: Long = 0L
     private var plannedMin: Int = 25
     private var taskName: String = "Focus Session"
+    private var pausedAt: Long? = null
+    private var totalPausedMs: Long = 0L
 
     companion object {
         const val CHANNEL_ID = "focus_channel"
         const val NOTIFICATION_ID = 1001
+        const val ACTION_PAUSE = "com.example.clamhustel.focus.PAUSE"
+        const val ACTION_RESUME = "com.example.clamhustel.focus.RESUME"
     }
 
     override fun onCreate() {
@@ -44,6 +48,24 @@ class FocusForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_PAUSE -> {
+                if (pausedAt == null) {
+                    pausedAt = System.currentTimeMillis()
+                    focusSessionManager.pause()
+                }
+                return START_NOT_STICKY
+            }
+            ACTION_RESUME -> {
+                pausedAt?.let { pauseStartedAt ->
+                    totalPausedMs += System.currentTimeMillis() - pauseStartedAt
+                    pausedAt = null
+                    focusSessionManager.resume()
+                }
+                return START_NOT_STICKY
+            }
+        }
+
         startedAt = intent?.getLongExtra("STARTED_AT", System.currentTimeMillis()) ?: System.currentTimeMillis()
         plannedMin = intent?.getIntExtra("PLANNED_MIN", 25)
             .takeIf { it != null && it > 0 } ?: 25
@@ -71,7 +93,11 @@ class FocusForegroundService : Service() {
 
             while (isActive) {
                 val now = System.currentTimeMillis()
-                val remainingSec = max(0L, (startedAt + plannedMin * 60 * 1000L - now) / 1000).toInt()
+                val timerNow = pausedAt ?: now
+                val remainingSec = max(
+                    0L,
+                    (startedAt + plannedMin * 60 * 1000L + totalPausedMs - timerNow) / 1000
+                ).toInt()
 
                 val notification = createNotification(remainingSec)
                 val manager = getSystemService(NotificationManager::class.java)

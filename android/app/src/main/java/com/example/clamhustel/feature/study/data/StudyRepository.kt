@@ -22,7 +22,7 @@ class StudyRepository @Inject constructor(
     fun getSessionsForDate(date: String): Flow<List<StudySessionEntity>> =
         studySessionDao.getSessionsForDate(date)
 
-    suspend fun addSubject(name: String, color: String = "#4F46E5", difficulty: Int = 3, examDate: Long? = null) {
+    suspend fun addSubject(name: String, color: String = "accent", difficulty: Int = 3, examDate: Long? = null) {
         val examDateStr = examDate?.let { java.time.Instant.ofEpochMilli(it).toString() }
         val localId = subjectDao.insert(
             SubjectEntity(
@@ -123,12 +123,38 @@ class StudyRepository @Inject constructor(
         } catch (_: Exception) {}
     }
 
-    suspend fun deleteTask(task: TaskEntity) {
+    suspend fun deleteTask(task: TaskEntity): Boolean {
         taskDao.delete(task)
+        val remoteId = task.remoteId ?: return false
         try {
-            if (task.remoteId != null) {
-                apiService.deleteTask(task.remoteId)
-            }
+            return apiService.deleteTask(remoteId).isSuccessful
+        } catch (_: Exception) {
+            return false
+        }
+    }
+
+    suspend fun restoreTask(task: TaskEntity, remoteWasDeleted: Boolean) {
+        val restored = if (remoteWasDeleted) {
+            task.copy(remoteId = null, isSynced = false)
+        } else {
+            task
+        }
+        taskDao.insert(restored)
+        if (!remoteWasDeleted) return
+
+        try {
+            val dueAtStr = task.dueAt?.let { java.time.Instant.ofEpochMilli(it).toString() }
+            val res = apiService.createTask(
+                TaskRequest(
+                    subjectId = task.subjectId,
+                    title = task.title,
+                    dueAt = dueAtStr,
+                    priority = task.priority,
+                    estimatedMin = task.estimatedMin,
+                    status = task.status
+                )
+            )
+            taskDao.update(restored.copy(remoteId = res._id, isSynced = true))
         } catch (_: Exception) {}
     }
 
@@ -248,7 +274,7 @@ class StudyRepository @Inject constructor(
                         SubjectEntity(
                             remoteId = r._id,
                             name = r.name,
-                            color = r.color ?: "#4F46E5",
+                            color = r.color ?: "accent",
                             difficulty = r.difficulty ?: 3,
                             examDate = examMillis,
                             isSynced = true
