@@ -19,6 +19,8 @@ const envSchema = z.object({
   CHAT_RATE_LIMIT_WINDOW_MS: z.string().transform(Number).default('60000'),
   CHAT_RATE_LIMIT_MAX: z.string().transform(Number).default('10'),
   OVERPASS_API_URL: z.string().url().default('https://overpass-api.de/api/interpreter'),
+  BCRYPT_SALT_ROUNDS: z.string().transform(Number).default('10'),
+  SUPPORT_CACHE_TTL_MS: z.string().transform(Number).default('86400000'),
 });
 
 const _env = envSchema.safeParse(process.env);

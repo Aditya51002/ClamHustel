@@ -32,7 +32,7 @@ exports.register = async (data) => {
     throw new AppError(`Password must be at least ${config.PASSWORD_MIN_LENGTH} characters`, 400, 'VALIDATION_ERROR');
   }
 
-  const passwordHash = await bcrypt.hash(data.password, 10);
+  const passwordHash = await bcrypt.hash(data.password, config.BCRYPT_SALT_ROUNDS);
   const user = await User.create({
     name: data.name,
     email: data.email,

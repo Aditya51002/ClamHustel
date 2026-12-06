@@ -1,87 +1,136 @@
 package com.example.clamhustel.navigation
 
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import com.example.clamhustel.core.designsystem.component.OfflineBanner
+import com.example.clamhustel.core.designsystem.network.ConnectivityMonitor
 import com.example.clamhustel.feature.auth.ui.LoginScreen
 import com.example.clamhustel.feature.auth.ui.RegisterScreen
-import com.example.clamhustel.feature.auth.domain.AuthRepository
+import com.example.clamhustel.feature.onboarding.OnboardingScreen
 import com.example.clamhustel.feature.home.ui.HomeScreen
 import com.example.clamhustel.feature.study.ui.StudyScreen
 import com.example.clamhustel.feature.focus.ui.FocusScreen
 import com.example.clamhustel.feature.wellness.ui.WellnessMainScreen
-import androidx.compose.material3.Text
-import androidx.compose.material3.Scaffold
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
+import com.example.clamhustel.feature.progress.ui.ProgressScreen
+import com.example.clamhustel.feature.progress.ui.ChallengesScreen
+import com.example.clamhustel.feature.profile.ui.ProfileScreen
+import com.example.clamhustel.feature.wellness.ui.learningprofile.LearningProfileScreen
 
 @Composable
 fun AppNavHost(
     navController: NavHostController,
-    authRepository: AuthRepository,
-    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
+    connectivityMonitor: ConnectivityMonitor,
+    startDestination: String
 ) {
-    val startDestination = if (authRepository.isLoggedIn()) {
-        "main_graph"
-    } else {
-        "auth_graph"
-    }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val isConnected by connectivityMonitor.isConnected.collectAsState(initial = true)
 
-    NavHost(navController = navController, startDestination = startDestination) {
-
-        // Auth Graph
-        composable("auth_graph") {
-            LoginScreen(
-                onNavigateToMain = {
-                    navController.navigate("main_graph") {
-                        popUpTo("auth_graph") { inclusive = true }
-                    }
-                },
-                onNavigateToRegister = {
-                    navController.navigate("register")
-                },
-                snackbarHostState = snackbarHostState
-            )
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            Column {
+                OfflineBanner(isConnected = isConnected)
+            }
         }
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = startDestination,
+            modifier = Modifier.padding(innerPadding).fillMaxSize()
+        ) {
+            composable("auth_graph") {
+                LoginScreen(
+                    onNavigateToMain = {
+                        navController.navigate("main_graph") {
+                            popUpTo("auth_graph") { inclusive = true }
+                        }
+                    },
+                    onNavigateToRegister = {
+                        navController.navigate("register")
+                    },
+                    snackbarHostState = snackbarHostState
+                )
+            }
 
-        composable("register") {
-            RegisterScreen(
-                onNavigateToMain = {
-                    navController.navigate("main_graph") {
-                        popUpTo("auth_graph") { inclusive = true }
+            composable("register") {
+                RegisterScreen(
+                    onNavigateToMain = {
+                        navController.navigate("main_graph") {
+                            popUpTo("auth_graph") { inclusive = true }
+                        }
+                    },
+                    onNavigateToLogin = {
+                        navController.popBackStack()
+                    },
+                    snackbarHostState = snackbarHostState
+                )
+            }
+
+            composable("onboarding") {
+                OnboardingScreen(
+                    onNavigateToHome = {
+                        navController.navigate("main_graph") {
+                            popUpTo("onboarding") { inclusive = true }
+                        }
                     }
-                },
-                onNavigateToLogin = {
-                    navController.popBackStack()
-                },
-                snackbarHostState = snackbarHostState
-            )
-        }
+                )
+            }
 
-        // Main Graph
-        composable("main_graph") {
-            val mainNavController = androidx.navigation.compose.rememberNavController()
-            Scaffold(
-                bottomBar = { BottomNavBar(navController = mainNavController) }
-            ) { innerPadding ->
-                NavHost(
-                    navController = mainNavController,
-                    startDestination = Screen.Home.route,
-                    modifier = Modifier.padding(innerPadding).fillMaxSize()
-                ) {
-                    composable(Screen.Home.route) { HomeScreen() }
-                    composable(Screen.Study.route) { StudyScreen() }
-                    composable(Screen.Focus.route) { FocusScreen() }
-                    composable(Screen.Wellness.route) { WellnessMainScreen(snackbarHostState) }
-                    composable(Screen.Profile.route) { 
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("Profile Screen (Placeholder)")
+            composable("main_graph") {
+                val mainNavController = androidx.navigation.compose.rememberNavController()
+                Scaffold(
+                    bottomBar = { BottomNavBar(navController = mainNavController) }
+                ) { mainPadding ->
+                    NavHost(
+                        navController = mainNavController,
+                        startDestination = Screen.Home.route,
+                        modifier = Modifier.padding(mainPadding).fillMaxSize()
+                    ) {
+                        composable(Screen.Home.route) {
+                            HomeScreen(
+                                onNavigateToProgress = { mainNavController.navigate("progress") },
+                                onNavigateToChallenges = { mainNavController.navigate("challenges") }
+                            )
+                        }
+                        composable(Screen.Study.route) { StudyScreen(snackbarHostState) }
+                        composable(Screen.Focus.route) { FocusScreen() }
+                        composable(Screen.Wellness.route) {
+                            WellnessMainScreen(
+                                snackbarHostState = snackbarHostState,
+                                onNavigateToTab = { route -> mainNavController.navigate(route) }
+                            )
+                        }
+                        composable(Screen.Profile.route) {
+                            ProfileScreen(
+                                onNavigateToLogin = {
+                                    navController.navigate("auth_graph") {
+                                        popUpTo("main_graph") { inclusive = true }
+                                    }
+                                },
+                                onNavigateToLearningProfile = {
+                                    mainNavController.navigate("learning_profile")
+                                }
+                            )
+                        }
+                        composable("progress") {
+                            ProgressScreen(
+                                onNavigateToChallenges = { mainNavController.navigate("challenges") }
+                            )
+                        }
+                        composable("challenges") {
+                            ChallengesScreen(
+                                onBack = { mainNavController.popBackStack() }
+                            )
+                        }
+                        composable("learning_profile") {
+                            LearningProfileScreen(snackbarHostState = snackbarHostState)
                         }
                     }
                 }

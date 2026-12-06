@@ -16,7 +16,9 @@ jest.mock('../../src/config', () => ({
   PASSWORD_MIN_LENGTH: 8,
   LOGIN_MAX_FAILED_ATTEMPTS: 5,
   LOGIN_LOCK_MINUTES: 15,
-  MOOD_TAGS: ['Happy', 'Sad']
+  MOOD_TAGS: ['Happy', 'Sad'],
+  BCRYPT_SALT_ROUNDS: 10,
+  SUPPORT_CACHE_TTL_MS: 86400000
 }));
 
 beforeAll(async () => await dbHelper.connect());

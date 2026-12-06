@@ -1,3 +1,57 @@
 <resources>
     <string name="app_name">ClamHustel</string>
+    <string name="ai_loading_building_plan">Building your plan…</string>
+    <string name="ai_loading_analyzing">Analyzing insights…</string>
+    <string name="ai_loading_generating">Generating response…</string>
+    <string name="focus_block_message">Stay focused! This app is blocked during your focus session.</string>
+    <string name="permission_accessibility_title">Accessibility Service</string>
+    <string name="permission_accessibility_desc">Required to detect when distracting apps are opened and block them during Deep Focus sessions.</string>
+    <string name="permission_usage_title">Usage Access</string>
+    <string name="permission_usage_desc">Required to monitor active app usage and enforce focus rules.</string>
+    <string name="permission_notification_title">Notifications</string>
+    <string name="permission_notification_desc">Required to show ongoing focus timer in the notification shade.</string>
+    <string name="permission_battery_title">Battery Optimization Exemption</string>
+    <string name="permission_battery_desc">Required to keep the focus timer running reliably in the background without being killed.</string>
+
+    <!-- Wellness Tabs & Tools -->
+    <string name="wellness_tab_assistant">Assistant</string>
+    <string name="wellness_tab_mood">Mood</string>
+    <string name="wellness_tab_journal">Journal</string>
+    <string name="wellness_tab_insights">Insights</string>
+    <string name="wellness_tab_tools">Tools</string>
+    <string name="wellness_tools_title">Wellness Tools</string>
+
+    <string name="wellness_tool_stress">Stress Assessment (PSS-10)</string>
+    <string name="wellness_tool_breathing">Breathing Exercises</string>
+    <string name="wellness_tool_grounding">5-4-3-2-1 Grounding</string>
+    <string name="wellness_tool_profile">Learning Profile</string>
+    <string name="wellness_tool_support">Support &amp; Helplines</string>
+
+    <!-- Mood Screen -->
+    <string name="mood_prompt_title">How are you feeling?</string>
+    <string name="mood_tags_title">Tags:</string>
+    <string name="mood_note_hint">Add a note (optional)</string>
+    <string name="mood_log_button">Log Mood</string>
+    <string name="mood_summary_title">Mood Summary (Last 7 Days)</string>
+    <string name="mood_empty_state">No mood entries yet. Log your first mood above!</string>
+    <string name="mood_recent_trend">Recent Trend</string>
+    <string name="mood_logged_success">Mood logged successfully!</string>
+    <string name="mood_avg_score">Average Score: %s / 5</string>
+    <string name="mood_top_tags">Top Tags: %s</string>
+
+    <!-- Assistant Screen -->
+    <string name="assistant_placeholder">Ask something...</string>
+    <string name="assistant_send_desc">Send</string>
+    <string name="assistant_crisis_title">You are not alone</string>
+    <string name="assistant_crisis_message">It sounds like you might be going through a very difficult time. Support is available right now.</string>
+    <string name="assistant_crisis_helplines">Find Helplines Now</string>
+    <string name="assistant_crisis_back">Go back to chat</string>
+
+    <!-- Support Screen -->
+    <string name="support_title">Helplines</string>
+    <string name="support_nearby_title">Nearby Support</string>
+    <string name="support_no_phone">No phone</string>
+    <string name="support_hours_unknown">Hours unknown</string>
+    <string name="support_call_desc">Call</string>
+    <string name="support_no_nearby">No nearby support found or permission denied.</string>
 </resources>

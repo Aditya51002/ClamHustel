@@ -2,21 +2,16 @@ package com.example.clamhustel.feature.wellness.ui.stress
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.clamhustel.core.designsystem.state.UiState
 import com.example.clamhustel.core.network.Result
 import com.example.clamhustel.feature.wellness.data.remote.StressAssessmentResponse
 import com.example.clamhustel.feature.wellness.domain.WellnessRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-data class StressUiState(
-    val isLoading: Boolean = false,
+data class StressUiContent(
     val questions: List<String> = listOf(
         "In the last month, how often have you been upset because of something that happened unexpectedly?",
         "In the last month, how often have you felt that you were unable to control the important things in your life?",
@@ -30,8 +25,9 @@ data class StressUiState(
         "In the last month, how often have you felt difficulties were piling up so high that you could not overcome them?"
     ),
     val currentQuestionIndex: Int = 0,
-    val answers: MutableList<Int> = MutableList(10) { -1 }, // -1 means unanswered
-    val result: StressAssessmentResponse? = null
+    val answers: MutableList<Int> = MutableList(10) { -1 },
+    val result: StressAssessmentResponse? = null,
+    val isSubmitting: Boolean = false
 )
 
 sealed class StressEvent {
@@ -44,35 +40,37 @@ class StressViewModel @Inject constructor(
     private val wellnessRepository: WellnessRepository
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(StressUiState())
-    val uiState: StateFlow<StressUiState> = _uiState.asStateFlow()
+    private val _contentState = MutableStateFlow(StressUiContent())
+    val uiState: StateFlow<UiState<StressUiContent>> = _contentState
+        .map { UiState.Content(it) as UiState<StressUiContent> }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiState.Content(StressUiContent()))
 
     private val _eventFlow = MutableSharedFlow<StressEvent>()
     val eventFlow = _eventFlow.asSharedFlow()
 
     fun answerQuestion(answerIndex: Int) {
-        val state = _uiState.value
+        val state = _contentState.value
         val newAnswers = state.answers.toMutableList()
         newAnswers[state.currentQuestionIndex] = answerIndex
 
         if (state.currentQuestionIndex < state.questions.size - 1) {
-            _uiState.update { it.copy(answers = newAnswers, currentQuestionIndex = state.currentQuestionIndex + 1) }
+            _contentState.update { it.copy(answers = newAnswers, currentQuestionIndex = state.currentQuestionIndex + 1) }
         } else {
-            _uiState.update { it.copy(answers = newAnswers) }
+            _contentState.update { it.copy(answers = newAnswers) }
             submitAssessment(newAnswers)
         }
     }
 
     private fun submitAssessment(answers: List<Int>) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
+            _contentState.update { it.copy(isSubmitting = true) }
             when (val result = wellnessRepository.submitStressAssessment(answers)) {
                 is Result.Success -> {
-                    _uiState.update { it.copy(isLoading = false, result = result.data) }
+                    _contentState.update { it.copy(isSubmitting = false, result = result.data) }
                     _eventFlow.emit(StressEvent.AssessmentComplete)
                 }
                 is Result.Error -> {
-                    _uiState.update { it.copy(isLoading = false) }
+                    _contentState.update { it.copy(isSubmitting = false) }
                     _eventFlow.emit(StressEvent.ShowSnackbar(result.message))
                 }
             }
@@ -80,6 +78,6 @@ class StressViewModel @Inject constructor(
     }
 
     fun reset() {
-        _uiState.value = StressUiState()
+        _contentState.value = StressUiContent()
     }
 }

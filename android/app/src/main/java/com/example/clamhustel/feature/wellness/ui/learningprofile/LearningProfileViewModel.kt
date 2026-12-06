@@ -2,25 +2,21 @@ package com.example.clamhustel.feature.wellness.ui.learningprofile
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.clamhustel.core.designsystem.state.UiState
 import com.example.clamhustel.core.network.Result
 import com.example.clamhustel.feature.wellness.data.remote.LearningProfileDto
 import com.example.clamhustel.feature.wellness.domain.WellnessRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-data class LearningProfileUiState(
-    val isLoading: Boolean = true,
-    val peakFocusPeriod: String = "",
+data class LearningProfileContent(
+    val peakFocusPeriod: String = "morning",
     val preferredSessionMin: Int = 25,
     val preferredBreakMin: Int = 5,
-    val weeklyStudyHoursTarget: Int = 10
+    val weeklyStudyHoursTarget: Int = 10,
+    val isSaving: Boolean = false
 )
 
 sealed class LearningProfileEvent {
@@ -33,8 +29,9 @@ class LearningProfileViewModel @Inject constructor(
     private val wellnessRepository: WellnessRepository
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(LearningProfileUiState())
-    val uiState: StateFlow<LearningProfileUiState> = _uiState.asStateFlow()
+    private val _contentState = MutableStateFlow(LearningProfileContent())
+    private val _uiState = MutableStateFlow<UiState<LearningProfileContent>>(UiState.Loading)
+    val uiState: StateFlow<UiState<LearningProfileContent>> = _uiState.asStateFlow()
 
     private val _eventFlow = MutableSharedFlow<LearningProfileEvent>()
     val eventFlow = _eventFlow.asSharedFlow()
@@ -43,23 +40,22 @@ class LearningProfileViewModel @Inject constructor(
         loadProfile()
     }
 
-    private fun loadProfile() {
+    fun loadProfile() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
+            _uiState.value = UiState.Loading
             when (val result = wellnessRepository.getLearningProfile()) {
                 is Result.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            peakFocusPeriod = result.data.peakFocusPeriod ?: "morning",
-                            preferredSessionMin = result.data.preferredSessionMin ?: 25,
-                            preferredBreakMin = result.data.preferredBreakMin ?: 5,
-                            weeklyStudyHoursTarget = result.data.weeklyStudyHoursTarget ?: 10
-                        )
-                    }
+                    val content = LearningProfileContent(
+                        peakFocusPeriod = result.data.peakFocusPeriod ?: "morning",
+                        preferredSessionMin = result.data.preferredSessionMin ?: 25,
+                        preferredBreakMin = result.data.preferredBreakMin ?: 5,
+                        weeklyStudyHoursTarget = result.data.weeklyStudyHoursTarget ?: 10
+                    )
+                    _contentState.value = content
+                    _uiState.value = UiState.Content(content)
                 }
                 is Result.Error -> {
-                    _uiState.update { it.copy(isLoading = false) }
+                    _uiState.value = UiState.Error(result.message) { loadProfile() }
                     _eventFlow.emit(LearningProfileEvent.ShowSnackbar(result.message))
                 }
             }
@@ -67,25 +63,30 @@ class LearningProfileViewModel @Inject constructor(
     }
 
     fun onPeakFocusChanged(period: String) {
-        _uiState.update { it.copy(peakFocusPeriod = period) }
+        _contentState.update { it.copy(peakFocusPeriod = period) }
+        _uiState.value = UiState.Content(_contentState.value)
     }
 
     fun onSessionMinChanged(minutes: Int) {
-        _uiState.update { it.copy(preferredSessionMin = minutes) }
+        _contentState.update { it.copy(preferredSessionMin = minutes) }
+        _uiState.value = UiState.Content(_contentState.value)
     }
 
     fun onBreakMinChanged(minutes: Int) {
-        _uiState.update { it.copy(preferredBreakMin = minutes) }
+        _contentState.update { it.copy(preferredBreakMin = minutes) }
+        _uiState.value = UiState.Content(_contentState.value)
     }
 
     fun onWeeklyHoursChanged(hours: Int) {
-        _uiState.update { it.copy(weeklyStudyHoursTarget = hours) }
+        _contentState.update { it.copy(weeklyStudyHoursTarget = hours) }
+        _uiState.value = UiState.Content(_contentState.value)
     }
 
     fun saveProfile() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
-            val state = _uiState.value
+            _contentState.update { it.copy(isSaving = true) }
+            _uiState.value = UiState.Content(_contentState.value)
+            val state = _contentState.value
             val dto = LearningProfileDto(
                 peakFocusPeriod = state.peakFocusPeriod,
                 preferredSessionMin = state.preferredSessionMin,
@@ -95,11 +96,13 @@ class LearningProfileViewModel @Inject constructor(
 
             when (val result = wellnessRepository.updateLearningProfile(dto)) {
                 is Result.Success -> {
-                    _uiState.update { it.copy(isLoading = false) }
+                    _contentState.update { it.copy(isSaving = false) }
+                    _uiState.value = UiState.Content(_contentState.value)
                     _eventFlow.emit(LearningProfileEvent.ProfileSaved)
                 }
                 is Result.Error -> {
-                    _uiState.update { it.copy(isLoading = false) }
+                    _contentState.update { it.copy(isSaving = false) }
+                    _uiState.value = UiState.Content(_contentState.value)
                     _eventFlow.emit(LearningProfileEvent.ShowSnackbar(result.message))
                 }
             }

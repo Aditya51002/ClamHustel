@@ -1,0 +1,385 @@
+package com.example.clamhustel.core.network
+
+import kotlinx.serialization.Serializable
+import retrofit2.Response
+import retrofit2.http.*
+
+@Serializable
+data class UserProfileDto(
+    val _id: String,
+    val name: String,
+    val email: String,
+    val timezone: String
+)
+
+@Serializable
+data class UserProfileResponse(val user: UserProfileDto)
+
+@Serializable
+data class UpdateUserRequest(val name: String? = null, val timezone: String? = null)
+
+@Serializable
+data class DailyGoalDto(
+    val _id: String,
+    val userId: String,
+    val date: String,
+    val targetMin: Int,
+    val achievedMin: Int,
+    val metEmitted: Boolean? = false
+)
+
+@Serializable
+data class UpdateDailyGoalRequest(val targetMin: Int)
+
+@Serializable
+data class SubjectDto(
+    val _id: String,
+    val name: String,
+    val color: String? = null,
+    val difficulty: Int? = null,
+    val examDate: String? = null
+)
+
+@Serializable
+data class SubjectsResponse(val subjects: List<SubjectDto>)
+
+@Serializable
+data class SubjectRequest(
+    val name: String,
+    val color: String? = null,
+    val difficulty: Int? = null,
+    val examDate: String? = null
+)
+
+@Serializable
+data class StudySessionDto(
+    val _id: String,
+    val subjectId: String? = null,
+    val taskId: String? = null,
+    val title: String? = null,
+    val date: String,
+    val startTime: String? = null,
+    val endTime: String? = null,
+    val startMin: Int? = null,
+    val durationMin: Int,
+    val goal: String? = null,
+    val done: Boolean? = null,
+    val completed: Boolean? = null
+)
+
+@Serializable
+data class SessionsResponse(val sessions: List<StudySessionDto>)
+
+@Serializable
+data class SessionRequest(
+    val subjectId: String,
+    val taskId: String? = null,
+    val date: String,
+    val startMin: Int,
+    val durationMin: Int,
+    val goal: String? = null,
+    val done: Boolean? = null
+)
+
+@Serializable
+data class AvailabilityDto(
+    val day: Int,
+    val startMin: Int,
+    val endMin: Int
+)
+
+@Serializable
+data class GenerateScheduleRequest(
+    val horizonDays: Int = 7,
+    val availability: List<AvailabilityDto>
+)
+
+@Serializable
+data class SchedulePreviewResponse(
+    val preview: List<SessionRequest>
+)
+
+@Serializable
+data class AcceptScheduleRequest(
+    val sessions: List<SessionRequest>
+)
+
+@Serializable
+data class TaskDto(
+    val _id: String,
+    val subjectId: String? = null,
+    val title: String,
+    val status: String,
+    val priority: String,
+    val estimatedMin: Int,
+    val dueAt: Long? = null
+)
+
+@Serializable
+data class TasksResponse(val tasks: List<TaskDto>)
+
+@Serializable
+data class TaskRequest(
+    val subjectId: String? = null,
+    val title: String,
+    val dueAt: String? = null,
+    val priority: String? = null,
+    val estimatedMin: Int? = null,
+    val status: String? = null
+)
+
+@Serializable
+data class GenerateQuizRequest(
+    val subjectId: String,
+    val subjectName: String,
+    val topic: String,
+    val difficulty: Int,
+    val count: Int
+)
+
+@Serializable
+data class QuestionDto(
+    val _id: String? = null,
+    val text: String,
+    val options: List<String>,
+    val correctIndex: Int? = null,
+    val explanation: String? = null
+)
+
+@Serializable
+data class QuizDto(
+    val _id: String,
+    val subjectId: String,
+    val topic: String,
+    val difficulty: Int? = null,
+    val questions: List<QuestionDto> = emptyList(),
+    val createdAt: String? = null
+)
+
+@Serializable
+data class SubmitAttemptRequest(
+    val answers: List<Int>,
+    val durationSec: Int
+)
+
+@Serializable
+data class QuizDetailResultDto(
+    val text: String,
+    val options: List<String>,
+    val correctIndex: Int,
+    val explanation: String
+)
+
+@Serializable
+data class QuizAttemptResultDto(
+    val score: Int,
+    val correctCount: Int,
+    val total: Int,
+    val attemptId: String,
+    val questionsWithExplanations: List<QuizDetailResultDto> = emptyList()
+)
+
+@Serializable
+data class StartFocusSessionRequest(
+    val mode: String,
+    val plannedMin: Int,
+    val startedAt: String,
+    val themeId: String? = null
+)
+
+@Serializable
+data class FocusSessionResponse(
+    val _id: String,
+    val userId: String,
+    val mode: String,
+    val plannedMin: Int,
+    val startedAt: String,
+    val endedAt: String? = null,
+    val completed: Boolean,
+    val actualMin: Int,
+    val distractionCount: Int
+)
+
+@Serializable
+data class EndFocusSessionRequest(
+    val completed: Boolean,
+    val actualMin: Int
+)
+
+@Serializable
+data class DistractionItemDto(
+    val packageName: String,
+    val appLabel: String,
+    val at: String
+)
+
+@Serializable
+data class BatchDistractionsRequest(
+    val attempts: List<DistractionItemDto>
+)
+
+@Serializable
+data class BatchDistractionsResponse(
+    val recorded: Int
+)
+
+@Serializable
+data class FocusStatsDto(
+    val totalMinutes: Int,
+    val completionRate: Int,
+    val totalSessions: Int,
+    val topDistractingApps: List<DistractingAppDto> = emptyList()
+)
+
+@Serializable
+data class DistractingAppDto(
+    val _id: String? = null,
+    val label: String? = null,
+    val count: Int
+)
+
+@Serializable
+data class ProgressOverviewDto(
+    val xp: Int,
+    val level: Int,
+    val xpIntoLevel: Int,
+    val xpForNext: Int,
+    val streaks: List<StreakDto> = emptyList(),
+    val activeChallenges: List<ChallengeDto> = emptyList(),
+    val weeklyStudyMinutes: List<WeeklyStudyMinuteDto> = emptyList(),
+    val focusMinutes: Int,
+    val quizAverage: Int,
+    val moodAverage: Double
+)
+
+@Serializable
+data class StreakDto(
+    val activity: String,
+    val currentStreak: Int,
+    val longestStreak: Int,
+    val lastLoggedDate: String? = null
+)
+
+@Serializable
+data class ChallengeDto(
+    val challengeId: String,
+    val progress: Int,
+    val periodStart: String,
+    val completedAt: String? = null
+)
+
+@Serializable
+data class WeeklyStudyMinuteDto(
+    val _id: String? = null,
+    val totalMin: Int
+)
+
+@Serializable
+data class QuizResultResponse(
+    val attempts: List<QuizAttemptDto> = emptyList(),
+    val averageScore: Double = 0.0,
+    val totalAttempts: Int? = null
+)
+
+@Serializable
+data class QuizAttemptDto(
+    val _id: String,
+    val quizId: String,
+    val score: Int,
+    val totalQuestions: Int,
+    val attemptedAt: String
+)
+
+interface MainApiService {
+    @GET("api/v1/users/me")
+    suspend fun getMe(): UserProfileResponse
+
+    @PATCH("api/v1/users/me")
+    suspend fun updateMe(@Body request: UpdateUserRequest): UserProfileResponse
+
+    @DELETE("api/v1/users/me")
+    suspend fun deleteMe(): Response<Unit>
+
+    @GET("api/v1/daily-goals")
+    suspend fun getTodayGoal(): DailyGoalDto
+
+    @PATCH("api/v1/daily-goals")
+    suspend fun updateDailyGoal(@Body request: UpdateDailyGoalRequest): DailyGoalDto
+
+    // Subjects
+    @GET("api/v1/subjects")
+    suspend fun getSubjects(): SubjectsResponse
+
+    @POST("api/v1/subjects")
+    suspend fun createSubject(@Body request: SubjectRequest): SubjectDto
+
+    @PATCH("api/v1/subjects/{id}")
+    suspend fun updateSubject(@Path("id") id: String, @Body request: SubjectRequest): SubjectDto
+
+    @DELETE("api/v1/subjects/{id}")
+    suspend fun deleteSubject(@Path("id") id: String): Response<Unit>
+
+    // Tasks
+    @GET("api/v1/tasks")
+    suspend fun getTasks(@Query("status") status: String? = null, @Query("subjectId") subjectId: String? = null): TasksResponse
+
+    @POST("api/v1/tasks")
+    suspend fun createTask(@Body request: TaskRequest): TaskDto
+
+    @PATCH("api/v1/tasks/{id}")
+    suspend fun updateTask(@Path("id") id: String, @Body request: TaskRequest): TaskDto
+
+    @DELETE("api/v1/tasks/{id}")
+    suspend fun deleteTask(@Path("id") id: String): Response<Unit>
+
+    // Schedules / Sessions
+    @GET("api/v1/schedules")
+    suspend fun getSchedules(@Query("from") from: String? = null, @Query("to") to: String? = null): SessionsResponse
+
+    @POST("api/v1/schedules")
+    suspend fun createSession(@Body request: SessionRequest): StudySessionDto
+
+    @PATCH("api/v1/schedules/{id}")
+    suspend fun updateSession(@Path("id") id: String, @Body request: SessionRequest): StudySessionDto
+
+    @DELETE("api/v1/schedules/{id}")
+    suspend fun deleteSession(@Path("id") id: String): Response<Unit>
+
+    @POST("api/v1/schedules/generate")
+    suspend fun generateSchedule(@Body request: GenerateScheduleRequest): SchedulePreviewResponse
+
+    @POST("api/v1/schedules/accept")
+    suspend fun acceptSchedule(@Body request: AcceptScheduleRequest): SessionsResponse
+
+    // Quizzes
+    @POST("api/v1/quizzes/generate")
+    suspend fun generateQuiz(@Body request: GenerateQuizRequest): QuizDto
+
+    @GET("api/v1/quizzes")
+    suspend fun getQuizzes(@Query("subjectId") subjectId: String? = null): List<QuizDto>
+
+    @GET("api/v1/quizzes/{id}")
+    suspend fun getQuiz(@Path("id") id: String): QuizDto
+
+    @POST("api/v1/quizzes/{id}/attempts")
+    suspend fun submitQuizAttempt(@Path("id") id: String, @Body request: SubmitAttemptRequest): QuizAttemptResultDto
+
+    @GET("api/v1/quizzes/results")
+    suspend fun getQuizResults(@Query("subjectId") subjectId: String? = null): QuizResultResponse
+
+    // Focus & Progress & Stats
+    @POST("api/v1/focus/sessions")
+    suspend fun startFocusSession(@Body request: StartFocusSessionRequest): FocusSessionResponse
+
+    @PATCH("api/v1/focus/sessions/{id}/end")
+    suspend fun endFocusSession(@Path("id") id: String, @Body request: EndFocusSessionRequest): FocusSessionResponse
+
+    @POST("api/v1/focus/sessions/{id}/distractions")
+    suspend fun submitDistractions(@Path("id") id: String, @Body request: BatchDistractionsRequest): BatchDistractionsResponse
+
+    @GET("api/v1/focus/stats")
+    suspend fun getFocusStats(@Query("days") days: Int = 7): FocusStatsDto
+
+    @GET("api/v1/progress/overview")
+    suspend fun getProgressOverview(): ProgressOverviewDto
+}

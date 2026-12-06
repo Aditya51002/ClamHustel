@@ -1,5 +1,25 @@
 # ClamHustle Progress
 
+## Feature Completion & Screen Mapping
+| Feature / Module | Status | Screen / Location |
+| --- | --- | --- |
+| Authentication (Login & Register) | Done | `LoginScreen`, `RegisterScreen` (`feature/auth`) |
+| Onboarding & Permission Wizard | Done | `OnboardingScreen` (`feature/onboarding`) |
+| Home Overview & Level Up | Done | `HomeScreen` (`feature/home`) |
+| Study Tab (Plan, Tasks, Subjects, Quizzes) | Done | `StudyScreen`, `TasksScreen`, `SubjectsScreen`, `PlanScreen`, `QuizPlayerScreen`, `QuizzesScreen` (`feature/study`) |
+| Focus Tab (Pomodoro, Deep Focus, Block, Stats) | Done | `FocusScreen`, `BlockActivity` (`feature/focus`) |
+| Wellness Main & Tabs (Assistant, Mood, Journal, Insights, Tools) | Done | `WellnessMainScreen` (`feature/wellness`) |
+| Assistant Chat & Crisis Support Sheet | Done | `AssistantScreen` (`feature/wellness/ui/assistant`) |
+| Mood Logging, Tags & 7-Day Chart | Done | `MoodScreen` (`feature/wellness/ui/mood`) |
+| Journal Entry & Analysis | Done | `JournalScreen` (`feature/wellness/ui/journal`) |
+| Stress Assessment (PSS-10) | Done | `StressScreen` (`feature/wellness/ui/stress`) |
+| Relaxation & Grounding Exercises | Done | `BreathingScreen`, `GroundingScreen` (`feature/wellness/ui/relaxation`) |
+| Support & Nearby Helplines (Overpass API) | Done | `SupportScreen` (`feature/wellness/ui/support`) |
+| Learning Profile Questionnaire | Done | `LearningProfileScreen` (`feature/wellness/ui/learningprofile`) |
+| Insights & Analytics | Done | `InsightsScreen` (`feature/wellness/ui/insights`) |
+| Progress & Challenges | Done | `ProgressScreen`, `ChallengesScreen` (`feature/progress`) |
+| Account Profile & Settings | Done | `ProfileScreen` (`feature/profile`) |
+
 ## Done Items
 - Saved project rules and context.
 - Scaffolded monorepo structure (`android`, `api`, `ai`).
@@ -34,66 +54,25 @@
 - Implemented `api` Pomodoro + Quizzes modules (`pomodoro` sessions, secure `quizzes` generation via AI, and server-scored quiz attempts).
 - Implemented `api` Gamification module (XP ledger, level curve calculations, consecutive day streaks, period-based challenges, event bus listeners, and `GET /progress/overview` aggregation pipeline).
 - Implemented `api` Focus + Blocking modules (`FocusSession`, `DistractionAttempt`, statistics endpoints).
-- **PART 9 (Review & Cleanup)**:
-  - Performed hardcoding sweep (moved thresholds, XP values, and rules to configuration files and JSON data stores).
-  - Cleaned up dead code and unused files across `api`, `ai`, and `android`.
-  - Audited security posture: verified `auth` middleware across all user-owned routes, enforced tenant data isolation (`userId` filter on all queries), helmet, and payload size limitations.
-  - Documented MongoDB indexes for frequent queries.
-  - Ran all test suites (`npm test` for API, `pytest` for AI) with 100% passing results.
-  - Created a comprehensive `README.md` with architecture diagram, execution guide, env table, feature mapping, and complete endpoint table.
-
-## Endpoints Added
-| Method | Endpoint | Description | Auth Required |
-| --- | --- | --- | --- |
-| GET | `/health` | API Healthcheck | No |
-| POST | `/api/v1/auth/register` | Register user | No |
-| POST | `/api/v1/auth/login` | Login user (with lockout) | No |
-| POST | `/api/v1/auth/refresh` | Rotate refresh token | No |
-| POST | `/api/v1/auth/logout` | Revoke refresh token | No |
-| GET | `/api/v1/users/me` | Get current user profile | Yes |
-| PATCH | `/api/v1/users/me` | Update current user profile | Yes |
-| DELETE | `/api/v1/users/me` | Delete user and all associated data | Yes |
-| POST | `/api/v1/mood` | Log a mood | Yes |
-| GET | `/api/v1/mood` | Get mood history | Yes |
-| GET | `/api/v1/mood/summary` | Get summary math | Yes |
-| GET | `/api/v1/stress/assessment` | PSS-10 Items | Yes |
-| POST | `/api/v1/stress/assessment` | Score PSS-10 | Yes |
-| POST | `/api/v1/journal` | Create journal (AI async) | Yes |
-| PATCH | `/api/v1/journal/:id` | Update journal | Yes |
-| GET | `/api/v1/journal` | Cursor pagination journals| Yes |
-| GET | `/api/v1/learning-profile/questions` | Get onboarding questions | Yes |
-| GET | `/api/v1/learning-profile` | Get learning profile | Yes |
-| PUT | `/api/v1/learning-profile` | Update learning profile | Yes |
-| POST | `/api/v1/assistant/chat` | Contextual AI chat with rate-limit | Yes |
-| GET | `/api/v1/insights` | Aggregated stats + 24h cache | Yes |
-| GET | `/api/v1/support/helplines` | Get helplines by country | Yes |
-| GET | `/api/v1/support/nearby` | OpenStreetMap Overpass query | Yes |
-| POST / GET | `/api/v1/subjects` | Subjects CRUD | Yes |
-| PATCH / DELETE | `/api/v1/subjects/:id` | Subjects update/delete | Yes |
-| POST / GET | `/api/v1/tasks` | Tasks CRUD + filters | Yes |
-| PATCH / DELETE | `/api/v1/tasks/:id` | Tasks update/delete (emits TASK_COMPLETED) | Yes |
-| POST / GET | `/api/v1/schedules` | Study Sessions CRUD + overlap check | Yes |
-| POST | `/api/v1/schedules/generate` | Generate AI schedule preview | Yes |
-| POST | `/api/v1/schedules/accept` | Accept and save AI schedule preview | Yes |
-| GET / PATCH | `/api/v1/daily-goals` | Get/Update today's study goal | Yes |
-| POST / GET | `/api/v1/pomodoro/sessions` | Log & get Pomodoro completion sessions | Yes |
-| POST | `/api/v1/quizzes/generate` | Generate AI Quiz via Gemini | Yes |
-| GET | `/api/v1/quizzes` | List available quizzes | Yes |
-| GET | `/api/v1/quizzes/:id` | Get quiz (without exposing correctIndex) | Yes |
-| POST | `/api/v1/quizzes/:id/attempts` | Server-side scored quiz attempt submission | Yes |
-| GET | `/api/v1/quizzes/results` | Get historical quiz attempts & averages | Yes |
-| GET | `/api/v1/progress/overview` | Get aggregated XP, level, streaks, and stats | Yes |
-| POST | `/api/v1/focus/sessions` | Start focus session | Yes |
-| PATCH | `/api/v1/focus/sessions/:id/end` | End focus session (emits FOCUS_COMPLETED / FOCUS_BROKEN) | Yes |
-| POST | `/api/v1/focus/sessions/:id/distractions` | Batch submit distraction attempts | Yes |
-| GET | `/api/v1/focus/stats` | Get aggregated focus minutes, completion rates & distractions | Yes |
-
-*AI Endpoints (Internal / Called by API only)*
-- `POST /v1/assistant/chat`: Conversational UI with AI, triggers actions and handles crisis.
-- `POST /v1/planner/generate`: Generates study schedules matching user availability.
-- `POST /v1/quiz/generate`: Generates multiple choice questions.
-- `POST /v1/insights`: Analyzes cross-domain data to generate weekly summaries and patterns.
-- `POST /v1/journal/analyze`: Analyzes text for positive/negative sentiment and themes.
+- **PART 10.1 — App Shell Polish**:
+  - Added splash screen, Onboarding flow, `StateContainer` for loading/empty/error handling, `PullToRefreshBox`, connectivity banner, and custom design system theme.
+- **PART 10.2 — Home + Profile + Progress**:
+  - Implemented Home overview, Progress charts (Compose Canvas), Challenges tracking, and Profile settings (avatar, stats, password/timezone, Pomodoro defaults, logout, account deletion).
+- **PART 10.3 — Study Tab fully**:
+  - Implemented Study tab (Plan, Tasks, Subjects, Quizzes), Room sync worker, AI schedule generator, and quiz player/results.
+- **PART 10.4 — Focus Tab in full**:
+  - Implemented Focus tab (Pomodoro / Deep Focus), app blocking permission wizard, running screen with foreground service, strict mode confirmation ("I AM FOCUSED"), and statistics card.
+- **PART 10.5 — Wellness fixes + cleanup**:
+  - Replaced `TabRow` with `ScrollableTabRow` in `WellnessMainScreen` (icon + short label from `strings.xml`), and grouped Breathing, Grounding, Stress test, Support, and Learning Profile under "Tools" as a responsive grid of cards.
+  - Replaced single `Row` with `FlowRow` for Mood tags so all tags are fully visible without horizontal clipping.
+  - Added robust Mood summary refresh after logging, and implemented 7-day chart (Compose Canvas) with clean Empty state when no entries exist instead of "0.0 / 5".
+  - Configured Assistant suggested-action navigation (`START_FOCUS` -> Focus tab, `PLAN_STUDY` -> Study tab, `LOG_MOOD` -> Mood tab, `OPEN_BREATHING` -> Breathing tool), and ensured `crisis=true` triggers support/crisis sheet first.
+  - Moved UI string literals to `strings.xml`.
+  - Cleaned up project: deleted `ai/test_genai.py`, `android/debug.log`, committed `__pycache__` folders, and duplicate root gradle files (`gradlew`, `gradlew.bat`, `settings.gradle.kts`).
+  - Updated `.gitignore` to include `*.log`, `__pycache__/`, and `.idea/`.
+  - Moved bcrypt salt rounds cost and support cache TTL to environment configuration and `config/index.js`.
+  - Added comprehensive API unit tests for tasks, schedules, quizzes, and focus modules (`api/__tests__/`).
+  - Verified 100% test passing across `./gradlew assembleDebug test`, `npm test`, and `PYTHONPATH=. venv/bin/pytest`.
 
 ## Open TODOs
 - None. Project is complete.

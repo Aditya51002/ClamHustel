@@ -1,7 +1,14 @@
 # macOS
 .DS_Store
 
-# Android (these should be inside /android but good to have here too)
+# Logs
+*.log
+
+# Caches & IDE
+__pycache__/
+.idea/
+
+# Android
 *.iml
 .gradle
 /local.properties
@@ -11,7 +18,6 @@
 /.idea/workspace.xml
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
-.DS_Store
 /build
 /captures
 .externalNativeBuild
@@ -30,4 +36,3 @@ ai/.pytest_cache/
 
 # Heap dumps
 *.hprof
-

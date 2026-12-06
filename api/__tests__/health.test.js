@@ -12,7 +12,9 @@ jest.mock('../src/config', () => ({
   AI_SERVICE_KEY: 'testsecret1234567890',
   PASSWORD_MIN_LENGTH: 8,
   LOGIN_MAX_FAILED_ATTEMPTS: 5,
-  LOGIN_LOCK_MINUTES: 15
+  LOGIN_LOCK_MINUTES: 15,
+  BCRYPT_SALT_ROUNDS: 10,
+  SUPPORT_CACHE_TTL_MS: 86400000
 }));
 
 describe('GET /health', () => {

@@ -18,7 +18,7 @@ exports.getNearby = async (lat, lng, radiusM) => {
   
   if (nearbyCache.has(cacheKey)) {
     const cached = nearbyCache.get(cacheKey);
-    if (Date.now() - cached.timestamp < 86400000) {
+    if (Date.now() - cached.timestamp < config.SUPPORT_CACHE_TTL_MS) {
       return cached.data;
     }
     nearbyCache.delete(cacheKey);
