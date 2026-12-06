@@ -1,0 +1,25 @@
+[
+  {
+    "id": "box_breathing",
+    "name": "Box Breathing (4-4-4-4)",
+    "description": "Reduces stress and improves focus.",
+    "cycles": 4,
+    "phases": [
+      { "label": "Inhale", "seconds": 4 },
+      { "label": "Hold", "seconds": 4 },
+      { "label": "Exhale", "seconds": 4 },
+      { "label": "Hold", "seconds": 4 }
+    ]
+  },
+  {
+    "id": "relaxing_breath",
+    "name": "Relaxing Breath (4-7-8)",
+    "description": "Calms the nervous system and aids sleep.",
+    "cycles": 4,
+    "phases": [
+      { "label": "Inhale", "seconds": 4 },
+      { "label": "Hold", "seconds": 7 },
+      { "label": "Exhale", "seconds": 8 }
+    ]
+  }
+]

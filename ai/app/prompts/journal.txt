@@ -1,0 +1,7 @@
+Analyze the following journal entry from a student.
+Entry: {text}
+
+Return valid JSON with:
+- sentiment: A number from -1.0 (very negative) to 1.0 (very positive).
+- themes: Array of short strings describing main themes.
+- crisis: Boolean, true if the entry indicates self-harm or extreme distress.

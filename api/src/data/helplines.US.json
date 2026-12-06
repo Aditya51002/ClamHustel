@@ -1,0 +1,4 @@
+[
+  { "country": "US", "name": "National Suicide Prevention Lifeline", "phone": "988", "hours": "24/7", "type": "helpline" },
+  { "country": "US", "name": "Crisis Text Line", "phone": "Text HOME to 741741", "hours": "24/7", "type": "helpline" }
+]

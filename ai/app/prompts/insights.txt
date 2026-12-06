@@ -1,0 +1,11 @@
+Analyze the student's wellness and study data over the last {windowDays} days.
+Mood Series: {moodSeries}
+Stress Scores: {stressScores}
+Journal Sentiment: {journalSentiment}
+Study Stats: {studyStats}
+Focus Stats: {focusStats}
+
+Return valid JSON with:
+- summary: A brief encouraging text.
+- patterns: Array of observed patterns (e.g. "You focus better on days you log good mood").
+- recommendations: Array of actions ({type, text}).

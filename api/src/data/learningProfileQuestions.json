@@ -1,0 +1,42 @@
+[
+  {
+    "id": "peakFocusPeriod",
+    "question": "When do you feel most focused?",
+    "options": [
+      {"label": "Morning (6 AM - 12 PM)", "value": "morning"},
+      {"label": "Afternoon (12 PM - 6 PM)", "value": "afternoon"},
+      {"label": "Evening (6 PM - 12 AM)", "value": "evening"},
+      {"label": "Night (12 AM - 6 AM)", "value": "night"}
+    ]
+  },
+  {
+    "id": "preferredSessionMin",
+    "question": "How long can you study before needing a break?",
+    "options": [
+      {"label": "25 minutes (Pomodoro)", "value": 25},
+      {"label": "45 minutes", "value": 45},
+      {"label": "60 minutes", "value": 60},
+      {"label": "90 minutes", "value": 90}
+    ]
+  },
+  {
+    "id": "preferredBreakMin",
+    "question": "How long do you prefer your breaks to be?",
+    "options": [
+      {"label": "5 minutes", "value": 5},
+      {"label": "10 minutes", "value": 10},
+      {"label": "15 minutes", "value": 15},
+      {"label": "30 minutes", "value": 30}
+    ]
+  },
+  {
+    "id": "weeklyStudyHoursTarget",
+    "question": "What is your target study hours per week?",
+    "options": [
+      {"label": "Less than 10 hours", "value": 10},
+      {"label": "10-20 hours", "value": 20},
+      {"label": "20-30 hours", "value": 30},
+      {"label": "30+ hours", "value": 40}
+    ]
+  }
+]

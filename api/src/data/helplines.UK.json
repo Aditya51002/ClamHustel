@@ -1,0 +1,4 @@
+[
+  { "country": "UK", "name": "Samaritans", "phone": "116 123", "hours": "24/7", "type": "helpline" },
+  { "country": "UK", "name": "Shout", "phone": "Text SHOUT to 85258", "hours": "24/7", "type": "helpline" }
+]

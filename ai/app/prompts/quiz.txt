@@ -1,0 +1,9 @@
+Generate a multiple-choice quiz.
+Subject: {subjectName}
+Topic: {topic}
+Difficulty: {difficulty}
+Count: {count}
+
+Return valid JSON with 'questions' array.
+Each question must have exactly 4 options, and one correct index (0-3).
+Include a brief explanation for the correct answer.
