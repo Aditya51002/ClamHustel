@@ -73,6 +73,18 @@
   - Moved bcrypt salt rounds cost and support cache TTL to environment configuration and `config/index.js`.
   - Added comprehensive API unit tests for tasks, schedules, quizzes, and focus modules (`api/__tests__/`).
   - Verified 100% test passing across `./gradlew assembleDebug test`, `npm test`, and `PYTHONPATH=. venv/bin/pytest`.
+- **PART 11 — Fix list from review in full**:
+  - Updated `ai/.env.example` with `GEMINI_MODEL=gemini-2.5-flash`.
+  - Removed hardcoded `ChatResponse` fallback in `ai/app/clients/gemini.py` and raised HTTPException(503) on final failure.
+  - Refactored `ClamHustleAccessibilityService` to be Hilt `@AndroidEntryPoint`, removing companion vars and delegating state/blocking checks to `FocusSessionManager`.
+  - Built runtime allowlist (own package, default launcher, default dialer, default SMS, `com.android.systemui`).
+  - Implemented home navigation (`performGlobalAction(GLOBAL_ACTION_HOME)`) before opening `BlockActivity`, and added package-based debouncing.
+  - Updated `FocusForegroundService` to compute remaining time from `startedAt` + planned minutes, update notification every second via coroutine using `strings.xml` texts, and added UsageStats fallback (`ACTIVITY_RESUMED`) when accessibility service is off.
+  - Implemented `BootCompletedReceiver` for `ACTION_BOOT_COMPLETED` to restore unfinished sessions.
+  - Moved all remaining `Text("...")` string literals to `strings.xml` and updated UI files to use `stringResource`.
+  - Updated `.gitignore` for `**/__pycache__/` and `*.log`, and ran `git rm -r --cached ai/app/**/__pycache__`.
+  - Added automated unit tests for `shouldBlock` with runtime allowlist and remaining-time calculation.
+  - Verified 100% test passing across `./gradlew assembleDebug test`, `npm test`, and `PYTHONPATH=. venv/bin/pytest`.
 
 ## Open TODOs
 - None. Project is complete.

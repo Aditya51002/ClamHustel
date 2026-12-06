@@ -64,4 +64,29 @@ class FocusSessionManagerTest {
         assertTrue(shouldBlock("com.tiktok.app", blockedList, allowlist))
         assertFalse(shouldBlock("com.whatsapp", blockedList, allowlist))
     }
+
+    @Test
+    fun `shouldBlock with custom allowlist and blocked list`() {
+        val manager = FocusSessionManager("normal", 25)
+        val customAllowlist = listOf("com.example.clamhustel", "com.android.systemui")
+        val customBlocked = listOf("com.instagram.android")
+
+        assertFalse(manager.shouldBlock("com.example.clamhustel", customBlocked, customAllowlist))
+        assertFalse(manager.shouldBlock("com.android.systemui", customBlocked, customAllowlist))
+        assertTrue(manager.shouldBlock("com.instagram.android", customBlocked, customAllowlist))
+        assertFalse(manager.shouldBlock("com.unknown.app", customBlocked, customAllowlist))
+    }
+
+    @Test
+    fun `remaining time calculation from startedAt and plannedMin`() {
+        val now = System.currentTimeMillis()
+        val plannedMin = 10
+        val manager = FocusSessionManager("normal", plannedMin)
+        manager.start(startedAt = now, plannedMin = plannedMin)
+
+        val state = manager.getState()
+        assertEquals(now, state.startedAt)
+        assertEquals(plannedMin, state.plannedMin)
+        assertEquals(plannedMin * 60, state.timeLeftSec)
+    }
 }
