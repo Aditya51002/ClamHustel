@@ -254,14 +254,40 @@ class PlanViewModel @Inject constructor(
         }
     }
 
-    fun openSessionFromNotification(sessionKey: String, action: String) {
+    fun openSessionFromNotification(
+        sessionKey: String,
+        action: String,
+        onLaunchFocus: (StudySessionEntity, String?) -> Unit = { _, _ -> }
+    ) {
         val all = uiState.value.allSessions
         val match = all.find { StudyReminderScheduler.sessionKeyFor(it) == sessionKey } ?: return
+        val subjectName = uiState.value.subjects.find {
+            (it.remoteId ?: it.localId.toString()) == match.subjectId
+        }?.name
         runCatching { LocalDate.parse(match.date.take(10)) }.getOrNull()?.let { date ->
             setSelectedDate(date)
         }
-        if (action == "reschedule") {
-            openRescheduleSheet(match)
+        when (action) {
+            "reschedule" -> openRescheduleSheet(match)
+            "start_focus" -> {
+                startSession(match)
+                onLaunchFocus(match, subjectName)
+            }
+            "continue_studying" -> {
+                viewModelScope.launch {
+                    val extMin = studyRepository.getPreferredExtensionMinutes()
+                    val result = studyRepository.extendStudySession(match, extMin)
+                    val msg = if (result.conflicts.isNotEmpty()) {
+                        "Extended +${extMin}m. ${result.conflicts.size} upcoming session(s) need manual rescheduling."
+                    } else if (result.shiftedSessions.isNotEmpty()) {
+                        "Extended +${extMin}m and shifted ${result.shiftedSessions.size} upcoming session(s)."
+                    } else {
+                        "Extended study session by +${extMin}m."
+                    }
+                    _uiState.update { it.copy(statusMessage = msg) }
+                    onLaunchFocus(result.extendedSession, subjectName)
+                }
+            }
         }
     }
 

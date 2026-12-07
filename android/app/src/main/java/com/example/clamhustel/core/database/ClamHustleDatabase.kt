@@ -27,16 +27,10 @@ import com.example.clamhustel.feature.focus.data.local.FocusDistractionEventEnti
         TaskEntity::class,
         StudySessionEntity::class,
         OfflineCacheEntity::class,
-<<<<<<< HEAD
-        PendingSyncOpEntity::class
-    ],
-    version = 2,
-=======
         PendingSyncOpEntity::class,
         FocusDistractionEventEntity::class
     ],
-    version = 3,
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
+    version = 4,
     exportSchema = true
 )
 abstract class ClamHustleDatabase : RoomDatabase() {
@@ -47,8 +41,5 @@ abstract class ClamHustleDatabase : RoomDatabase() {
     abstract fun studySessionDao(): StudySessionDao
     abstract fun offlineCacheDao(): OfflineCacheDao
     abstract fun pendingSyncOpDao(): PendingSyncOpDao
-<<<<<<< HEAD
-=======
     abstract fun focusDistractionDao(): FocusDistractionDao
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
 }

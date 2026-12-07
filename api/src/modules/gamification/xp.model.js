@@ -6,11 +6,18 @@ const xpLedgerSchema = new mongoose.Schema({
   eventType: { type: String, required: true },
   sourceId: { type: String, required: true },
   amount: { type: Number, required: true },
+  category: {
+    type: String,
+    enum: ['academic', 'wellbeing', 'general'],
+    default: 'general'
+  },
+  eventId: { type: String },
+  description: { type: String },
   createdAt: { type: Date, default: Date.now }
 });
 
 xpLedgerSchema.index({ userId: 1, eventType: 1, sourceId: 1 }, { unique: true });
-xpLedgerSchema.index({ userId: 1, createdAt: 1 });
+xpLedgerSchema.index({ userId: 1, createdAt: -1 });
 
 const XpLedger = mongoose.model('XpLedger', xpLedgerSchema);
 deletionRegistry.registerModel(XpLedger);

@@ -62,22 +62,41 @@ class ChallengesViewModel @Inject constructor(
                 _uiState.value = ChallengesUiState.Loading
             }
             try {
-                val overview = offlineCacheManager?.fetchWithCache("progress_overview_7") {
-                    mainApiService.getProgressOverview()
-                } ?: mainApiService.getProgressOverview()
-                val activeMap = overview.activeChallenges.associateBy { it.challengeId }
+                val questsRes = runCatching {
+                    offlineCacheManager?.fetchWithCache("gamification_quests") {
+                        mainApiService.getQuests()
+                    } ?: mainApiService.getQuests()
+                }.getOrNull()
 
-                val items = staticChallengeDefinitions.map { (id, title, xpReward) ->
-                    val userCh = activeMap[id]
-                    ChallengeDisplayItem(
-                        id = id,
-                        title = title,
-                        target = if (id == "study_3_days") 3 else 5,
-                        progress = userCh?.progress ?: 0,
-                        period = "Weekly",
-                        xpReward = xpReward,
-                        completedAt = userCh?.completedAt
-                    )
+                val items = if (questsRes != null && questsRes.quests.isNotEmpty()) {
+                    questsRes.quests.map { q ->
+                        ChallengeDisplayItem(
+                            id = q.id,
+                            title = q.title,
+                            target = q.target,
+                            progress = q.progress,
+                            period = q.window.replaceFirstChar { it.uppercase() },
+                            xpReward = q.xpReward,
+                            completedAt = q.completedAt
+                        )
+                    }
+                } else {
+                    val overview = offlineCacheManager?.fetchWithCache("progress_overview_7") {
+                        mainApiService.getProgressOverview()
+                    } ?: mainApiService.getProgressOverview()
+                    val activeMap = overview.activeChallenges.associateBy { it.challengeId }
+                    staticChallengeDefinitions.map { (id, title, xpReward) ->
+                        val userCh = activeMap[id]
+                        ChallengeDisplayItem(
+                            id = id,
+                            title = title,
+                            target = if (id == "study_3_days") 3 else 5,
+                            progress = userCh?.progress ?: 0,
+                            period = "Weekly",
+                            xpReward = xpReward,
+                            completedAt = userCh?.completedAt
+                        )
+                    }
                 }
 
                 _uiState.value = ChallengesUiState.Success(items)

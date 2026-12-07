@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.clamhustel.core.database.ClamHustleDatabase
+import com.example.clamhustel.core.datastore.NotificationPreferencesSnapshot
 import com.example.clamhustel.core.datastore.UserPreferencesManager
 import com.example.clamhustel.core.network.MainApiService
 import com.example.clamhustel.core.network.UpdateUserRequest
@@ -30,6 +31,7 @@ data class ProfileUiState(
     val pomodoroShortBreakMin: Int = 5,
     val pomodoroLongBreakMin: Int = 15,
     val pomodoroCycles: Int = 4,
+    val notificationPrefs: NotificationPreferencesSnapshot = NotificationPreferencesSnapshot(),
     val errorMessage: String? = null,
     val successMessage: String? = null
 )
@@ -80,6 +82,11 @@ class ProfileViewModel @Inject constructor(
                     )
                 }
             }.collect()
+        }
+        viewModelScope.launch {
+            userPreferencesManager.notificationPreferencesFlow.collect { prefs ->
+                _state.update { it.copy(notificationPrefs = prefs) }
+            }
         }
     }
 
@@ -152,6 +159,13 @@ class ProfileViewModel @Inject constructor(
         viewModelScope.launch {
             userPreferencesManager.updatePomodoroDefaults(focus, short, long, cycles)
             _state.update { it.copy(successMessage = "Focus defaults updated") }
+        }
+    }
+
+    fun updateNotificationPreferences(snapshot: NotificationPreferencesSnapshot) {
+        viewModelScope.launch {
+            userPreferencesManager.updateNotificationPreferences(snapshot)
+            _state.update { it.copy(successMessage = "Notification & continuity preferences saved") }
         }
     }
 

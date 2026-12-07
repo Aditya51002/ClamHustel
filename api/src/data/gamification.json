@@ -305,5 +305,61 @@
       "metric": "STREAK_DAYS",
       "target": 7
     }
+  ],
+  "featureUnlocks": [
+    {
+      "id": "focus_identity",
+      "level": 3,
+      "title": "Focus Identity",
+      "description": "Unlock a personalized focus profile and additional focus themes"
+    },
+    {
+      "id": "study_insights",
+      "level": 5,
+      "title": "Study Insights",
+      "description": "Unlock deeper weekly productivity and consistency analytics"
+    },
+    {
+      "id": "custom_focus_presets",
+      "level": 7,
+      "title": "Custom Focus Presets",
+      "description": "Save custom focus and break configurations"
+    },
+    {
+      "id": "smart_focus_continuity",
+      "level": 10,
+      "title": "Smart Focus Continuity",
+      "description": "Adaptive focus durations, session extension, and upcoming schedule adjustment"
+    },
+    {
+      "id": "advanced_planner",
+      "level": 12,
+      "title": "Advanced Planner",
+      "description": "Unlock additional planning templates and recurring study routines"
+    },
+    {
+      "id": "focus_environment",
+      "level": 15,
+      "title": "Focus Environment",
+      "description": "Unlock more ambient sounds, focus themes, and customization"
+    },
+    {
+      "id": "ai_study_insights",
+      "level": 20,
+      "title": "AI Study Insights",
+      "description": "Unlock detailed AI-generated study recommendations based on permitted study data"
+    },
+    {
+      "id": "challenge_creator",
+      "level": 25,
+      "title": "Challenge Creator",
+      "description": "Create personal study challenges and milestones"
+    },
+    {
+      "id": "mastery_dashboard",
+      "level": 30,
+      "title": "Mastery Dashboard",
+      "description": "Unlock advanced long-term consistency and progress visualizations"
+    }
   ]
 }

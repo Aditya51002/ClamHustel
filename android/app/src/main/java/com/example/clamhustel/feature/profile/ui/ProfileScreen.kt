@@ -7,8 +7,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Person
@@ -41,7 +44,7 @@ import com.example.clamhustel.ui.theme.GlassShapes
 import com.example.clamhustel.ui.theme.GlassSpacing
 import java.time.ZoneId
 
-private enum class ProfileSheet { Account, Focus, Appearance, Permissions }
+private enum class ProfileSheet { Account, Focus, Notifications, Appearance, Permissions }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -308,6 +311,15 @@ fun ProfileScreen(
                     ),
                     Icons.Default.CheckCircle
                 ) { activeSheet = ProfileSheet.Focus }
+                FeatureRow(
+                    stringResource(R.string.profile_notifications_title),
+                    stringResource(
+                        R.string.profile_notifications_subtitle,
+                        state.notificationPrefs.upcomingReminderMinutes,
+                        state.notificationPrefs.defaultExtensionMinutes
+                    ),
+                    Icons.Default.Notifications
+                ) { activeSheet = ProfileSheet.Notifications }
             }
         }
         item {
@@ -509,6 +521,88 @@ fun ProfileScreen(
                             )
                         }
                     }
+                    ProfileSheet.Notifications -> {
+                        var draft by remember(state.notificationPrefs) { mutableStateOf(state.notificationPrefs) }
+                        Column(
+                            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
+                        ) {
+                            Text(stringResource(R.string.profile_notifications_title), style = MaterialTheme.typography.titleLarge)
+                            NotificationToggleRow(
+                                label = stringResource(R.string.pref_focus_sound),
+                                checked = draft.focusCompletionSoundEnabled,
+                                onCheckedChange = { draft = draft.copy(focusCompletionSoundEnabled = it) }
+                            )
+                            NotificationToggleRow(
+                                label = stringResource(R.string.pref_focus_vibration),
+                                checked = draft.focusCompletionVibrationEnabled,
+                                onCheckedChange = { draft = draft.copy(focusCompletionVibrationEnabled = it) }
+                            )
+                            NotificationToggleRow(
+                                label = stringResource(R.string.pref_study_sound),
+                                checked = draft.studyReminderSoundEnabled,
+                                onCheckedChange = { draft = draft.copy(studyReminderSoundEnabled = it) }
+                            )
+                            NotificationToggleRow(
+                                label = stringResource(R.string.pref_study_vibration),
+                                checked = draft.studyReminderVibrationEnabled,
+                                onCheckedChange = { draft = draft.copy(studyReminderVibrationEnabled = it) }
+                            )
+                            NotificationToggleRow(
+                                label = stringResource(R.string.pref_xp_sound),
+                                checked = draft.xpNotificationSoundEnabled,
+                                onCheckedChange = { draft = draft.copy(xpNotificationSoundEnabled = it) }
+                            )
+                            NotificationToggleRow(
+                                label = stringResource(R.string.pref_smart_continuity),
+                                checked = draft.smartFocusContinuityEnabled,
+                                onCheckedChange = { draft = draft.copy(smartFocusContinuityEnabled = it) }
+                            )
+                            NotificationToggleRow(
+                                label = stringResource(R.string.pref_auto_adjust_schedule),
+                                checked = draft.autoAdjustScheduleEnabled,
+                                onCheckedChange = { draft = draft.copy(autoAdjustScheduleEnabled = it) }
+                            )
+                            Text(stringResource(R.string.pref_upcoming_timing), style = MaterialTheme.typography.labelMedium, color = Glass.colors.textSecondary)
+                            Row(horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)) {
+                                listOf(5, 10, 15, 30).forEach { mins ->
+                                    FilterChip(
+                                        selected = draft.upcomingReminderMinutes == mins,
+                                        onClick = { draft = draft.copy(upcomingReminderMinutes = mins) },
+                                        label = { Text("${mins}m") }
+                                    )
+                                }
+                            }
+                            Text(stringResource(R.string.pref_default_extension), style = MaterialTheme.typography.labelMedium, color = Glass.colors.textSecondary)
+                            Row(horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)) {
+                                listOf(15, 20, 25, 30).forEach { mins ->
+                                    FilterChip(
+                                        selected = draft.defaultExtensionMinutes == mins,
+                                        onClick = { draft = draft.copy(defaultExtensionMinutes = mins) },
+                                        label = { Text("+${mins}m") }
+                                    )
+                                }
+                            }
+                            TextButton(
+                                onClick = {
+                                    val settingsIntent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                    ContextCompat.startActivity(context, settingsIntent, null)
+                                }
+                            ) {
+                                Text(stringResource(R.string.pref_open_channel_settings))
+                            }
+                            Button(
+                                onClick = {
+                                    viewModel.updateNotificationPreferences(draft)
+                                    activeSheet = null
+                                },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = GlassSpacing.ControlTarget)
+                            ) {
+                                Text(stringResource(R.string.save))
+                            }
+                        }
+                    }
                     null -> Unit
                 }
             }
@@ -583,4 +677,20 @@ private fun PermissionStatusRow(
         )
     }
     HorizontalDivider(color = Glass.colors.borderSubtle)
+}
+
+@Composable
+private fun NotificationToggleRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = GlassSpacing.ControlTarget),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = Glass.colors.textPrimary, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
 }

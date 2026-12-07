@@ -12,6 +12,7 @@ const {
   startSessionSchema,
   completeSessionSchema,
   rescheduleSessionSchema,
+  extendSessionSchema,
   accountabilitySummarySchema
 } = require('./schedule.schema');
 const auth = require('../../middleware/auth');
@@ -40,6 +41,7 @@ router.post('/:id/complete', validate(completeSessionSchema), asyncHandler(contr
 router.post('/:id/miss', validate(sessionIdParamSchema), asyncHandler(controller.missSession));
 router.post('/:id/cancel', validate(sessionIdParamSchema), asyncHandler(controller.cancelSession));
 router.post('/:id/reschedule', validate(rescheduleSessionSchema), asyncHandler(controller.rescheduleSession));
+router.post('/:id/extend', validate(extendSessionSchema), asyncHandler(controller.extendSession));
 router.get('/:id/reward', validate(sessionIdParamSchema), asyncHandler(controller.getSessionReward));
 
 router.route('/:id')

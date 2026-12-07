@@ -12,6 +12,18 @@ import javax.inject.Singleton
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "user_prefs")
 
+data class NotificationPreferencesSnapshot(
+    val focusCompletionSoundEnabled: Boolean = true,
+    val focusCompletionVibrationEnabled: Boolean = true,
+    val studyReminderSoundEnabled: Boolean = true,
+    val studyReminderVibrationEnabled: Boolean = true,
+    val xpNotificationSoundEnabled: Boolean = true,
+    val upcomingReminderMinutes: Int = 10,
+    val smartFocusContinuityEnabled: Boolean = true,
+    val autoAdjustScheduleEnabled: Boolean = true,
+    val defaultExtensionMinutes: Int = 20
+)
+
 @Singleton
 class UserPreferencesManager @Inject constructor(
     @ApplicationContext private val context: Context
@@ -29,6 +41,16 @@ class UserPreferencesManager @Inject constructor(
         val POMODORO_LONG_BREAK_MIN_KEY = intPreferencesKey("pomodoro_long_break_min")
         val POMODORO_CYCLES_KEY = intPreferencesKey("pomodoro_cycles")
         val BLOCKED_APPS_KEY = stringSetPreferencesKey("blocked_apps")
+        val FOCUS_COMPLETION_SOUND_KEY = booleanPreferencesKey("focus_completion_sound")
+        val FOCUS_COMPLETION_VIBRATION_KEY = booleanPreferencesKey("focus_completion_vibration")
+        val STUDY_REMINDER_SOUND_KEY = booleanPreferencesKey("study_reminder_sound")
+        val STUDY_REMINDER_VIBRATION_KEY = booleanPreferencesKey("study_reminder_vibration")
+        val XP_NOTIFICATION_SOUND_KEY = booleanPreferencesKey("xp_notification_sound")
+        val UPCOMING_REMINDER_MINUTES_KEY = intPreferencesKey("upcoming_reminder_minutes")
+        val SMART_FOCUS_CONTINUITY_ENABLED_KEY = booleanPreferencesKey("smart_focus_continuity_enabled")
+        val AUTO_ADJUST_SCHEDULE_ENABLED_KEY = booleanPreferencesKey("auto_adjust_schedule_enabled")
+        val DEFAULT_EXTENSION_MINUTES_KEY = intPreferencesKey("default_extension_minutes")
+        val UNLOCKED_FEATURES_KEY = stringSetPreferencesKey("unlocked_features")
     }
 
     val themeFlow: Flow<String> = dataStore.data.map { preferences ->
@@ -76,6 +98,24 @@ class UserPreferencesManager @Inject constructor(
         )
     }
 
+    val notificationPreferencesFlow: Flow<NotificationPreferencesSnapshot> = dataStore.data.map { preferences ->
+        NotificationPreferencesSnapshot(
+            focusCompletionSoundEnabled = preferences[FOCUS_COMPLETION_SOUND_KEY] ?: true,
+            focusCompletionVibrationEnabled = preferences[FOCUS_COMPLETION_VIBRATION_KEY] ?: true,
+            studyReminderSoundEnabled = preferences[STUDY_REMINDER_SOUND_KEY] ?: true,
+            studyReminderVibrationEnabled = preferences[STUDY_REMINDER_VIBRATION_KEY] ?: true,
+            xpNotificationSoundEnabled = preferences[XP_NOTIFICATION_SOUND_KEY] ?: true,
+            upcomingReminderMinutes = (preferences[UPCOMING_REMINDER_MINUTES_KEY] ?: 10).coerceIn(5, 60),
+            smartFocusContinuityEnabled = preferences[SMART_FOCUS_CONTINUITY_ENABLED_KEY] ?: true,
+            autoAdjustScheduleEnabled = preferences[AUTO_ADJUST_SCHEDULE_ENABLED_KEY] ?: true,
+            defaultExtensionMinutes = (preferences[DEFAULT_EXTENSION_MINUTES_KEY] ?: 20).coerceIn(5, 90)
+        )
+    }
+
+    val unlockedFeaturesFlow: Flow<Set<String>> = dataStore.data.map { preferences ->
+        preferences[UNLOCKED_FEATURES_KEY] ?: emptySet()
+    }
+
     suspend fun updateTheme(theme: String) {
         dataStore.edit { preferences ->
             preferences[THEME_KEY] = theme
@@ -118,6 +158,28 @@ class UserPreferencesManager @Inject constructor(
     suspend fun updateBlockedApps(apps: Set<String>) {
         dataStore.edit { preferences ->
             preferences[BLOCKED_APPS_KEY] = apps
+        }
+    }
+
+    suspend fun updateNotificationPreferences(snapshot: NotificationPreferencesSnapshot) {
+        dataStore.edit { preferences ->
+            preferences[FOCUS_COMPLETION_SOUND_KEY] = snapshot.focusCompletionSoundEnabled
+            preferences[FOCUS_COMPLETION_VIBRATION_KEY] = snapshot.focusCompletionVibrationEnabled
+            preferences[STUDY_REMINDER_SOUND_KEY] = snapshot.studyReminderSoundEnabled
+            preferences[STUDY_REMINDER_VIBRATION_KEY] = snapshot.studyReminderVibrationEnabled
+            preferences[XP_NOTIFICATION_SOUND_KEY] = snapshot.xpNotificationSoundEnabled
+            preferences[UPCOMING_REMINDER_MINUTES_KEY] = snapshot.upcomingReminderMinutes.coerceIn(5, 60)
+            preferences[SMART_FOCUS_CONTINUITY_ENABLED_KEY] = snapshot.smartFocusContinuityEnabled
+            preferences[AUTO_ADJUST_SCHEDULE_ENABLED_KEY] = snapshot.autoAdjustScheduleEnabled
+            preferences[DEFAULT_EXTENSION_MINUTES_KEY] = snapshot.defaultExtensionMinutes.coerceIn(5, 90)
+        }
+    }
+
+    suspend fun addUnlockedFeatures(featureIds: Collection<String>) {
+        if (featureIds.isEmpty()) return
+        dataStore.edit { preferences ->
+            val current = preferences[UNLOCKED_FEATURES_KEY] ?: emptySet()
+            preferences[UNLOCKED_FEATURES_KEY] = current + featureIds
         }
     }
 }

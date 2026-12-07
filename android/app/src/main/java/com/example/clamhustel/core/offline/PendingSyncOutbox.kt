@@ -29,14 +29,12 @@ object SyncOpType {
     const val SUBMIT_STRESS_ASSESSMENT = "SUBMIT_STRESS_ASSESSMENT"
     const val SUBMIT_QUIZ_ATTEMPT = "SUBMIT_QUIZ_ATTEMPT"
     const val FOCUS_RECORD_SESSION = "FOCUS_RECORD_SESSION"
-<<<<<<< HEAD
-=======
     const val START_STUDY_SESSION = "START_STUDY_SESSION"
     const val COMPLETE_STUDY_SESSION = "COMPLETE_STUDY_SESSION"
     const val MISS_STUDY_SESSION = "MISS_STUDY_SESSION"
     const val CANCEL_STUDY_SESSION = "CANCEL_STUDY_SESSION"
     const val RESCHEDULE_STUDY_SESSION = "RESCHEDULE_STUDY_SESSION"
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
+    const val EXTEND_STUDY_SESSION = "EXTEND_STUDY_SESSION"
 }
 
 @Serializable
@@ -69,17 +67,12 @@ data class FocusOfflineSyncPayload(
     val themeId: String? = null,
     val subjectId: String? = null,
     val taskName: String? = null,
-<<<<<<< HEAD
-=======
     val plannedSessionId: String? = null,
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
     val completed: Boolean,
     val actualMin: Int,
     val distractions: List<DistractionItemDto> = emptyList()
 )
 
-<<<<<<< HEAD
-=======
 @Serializable
 data class StudySessionActionSyncPayload(
     val remoteId: String? = null,
@@ -96,7 +89,15 @@ data class RescheduleStudySessionSyncPayload(
     val durationMin: Int? = null
 )
 
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
+@Serializable
+data class ExtendStudySessionSyncPayload(
+    val remoteId: String? = null,
+    val localId: Long = 0L,
+    val extensionMin: Int,
+    val autoAdjustUpcoming: Boolean = true,
+    val clientEventId: String
+)
+
 @Entity(tableName = "pending_sync_ops")
 data class PendingSyncOpEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,

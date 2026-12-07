@@ -1,7 +1,6 @@
 package com.example.clamhustel.feature.focus.service
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -16,9 +15,13 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.example.clamhustel.MainActivity
 import com.example.clamhustel.R
+import com.example.clamhustel.core.datastore.NotificationPreferencesSnapshot
+import com.example.clamhustel.core.datastore.UserPreferencesManager
 import com.example.clamhustel.core.network.DistractionItemDto
 import com.example.clamhustel.core.network.FocusSessionResponse
+import com.example.clamhustel.core.notifications.AppNotificationChannels
 import com.example.clamhustel.core.offline.FocusOfflineSyncPayload
+import com.example.clamhustel.feature.study.notifications.StudyReminderConfig
 import com.example.clamhustel.feature.focus.data.ActiveFocusSessionStore
 import com.example.clamhustel.feature.focus.data.FocusRepository
 import com.example.clamhustel.feature.focus.domain.FocusSessionManager
@@ -63,6 +66,9 @@ class FocusForegroundService : Service() {
     @Inject
     lateinit var activeFocusSessionStore: ActiveFocusSessionStore
 
+    @Inject
+    lateinit var userPreferencesManager: UserPreferencesManager
+
     private val serviceJob = SupervisorJob()
     private val serviceScope = CoroutineScope(Dispatchers.Default + serviceJob)
 
@@ -77,8 +83,10 @@ class FocusForegroundService : Service() {
 
     companion object {
         private const val TAG = "FocusForegroundService"
-        const val CHANNEL_ID = "focus_channel"
+        const val CHANNEL_ID = AppNotificationChannels.FOCUS_TIMER_SILENT_V2
+        const val COMPLETION_CHANNEL_ID = AppNotificationChannels.FOCUS_COMPLETION_V2
         const val NOTIFICATION_ID = 1001
+        const val COMPLETION_NOTIFICATION_ID = 1002
         const val DEBOUNCE_WINDOW_MS = 2000L
 
         const val ACTION_START = "com.example.clamhustel.focus.START"
@@ -324,6 +332,13 @@ class FocusForegroundService : Service() {
 
         if (completed) {
             focusSessionManager.completeManually()
+            if (state.timeLeftSec <= 0) {
+                showFocusCompletionNotification(
+                    taskName = state.taskName.ifBlank { getString(R.string.focus_session_default_name) },
+                    completedMin = actualMin,
+                    hasPlannedSession = !state.plannedSessionId.isNullOrBlank()
+                )
+            }
         } else {
             focusSessionManager.requestEndEarly()
         }
@@ -331,12 +346,6 @@ class FocusForegroundService : Service() {
         var response: FocusSessionResponse? = null
         var syncFailed = false
         val sessionId = state.sessionId
-<<<<<<< HEAD
-        val distractions = focusSessionManager.consumeRecordedDistractions()
-        if (!sessionId.isNullOrBlank() && !sessionId.startsWith("local_") && state.pomodoroPhase == PomodoroPhase.FOCUS) {
-            if (distractions.isNotEmpty()) {
-                runCatching { focusRepository.submitDistractions(sessionId, distractions) }
-=======
         val localKey = state.localSessionKey ?: sessionId ?: "local_${state.startedAt}"
         val roomDistractions = runCatching { focusRepository.getUnsyncedDistractions(localKey) }.getOrDefault(emptyList())
         val memoryDistractions = focusSessionManager.consumeRecordedDistractions()
@@ -349,7 +358,6 @@ class FocusForegroundService : Service() {
                     focusRepository.submitDistractions(sessionId, distractions)
                     focusRepository.markDistractionsSynced(distractions.mapNotNull { it.eventId })
                 }
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
             }
             runCatching {
                 response = focusRepository.endSession(sessionId, completed, actualMin)
@@ -363,10 +371,7 @@ class FocusForegroundService : Service() {
                         themeId = state.themeId,
                         subjectId = state.subjectId,
                         taskName = state.taskName.takeIf { it.isNotBlank() },
-<<<<<<< HEAD
-=======
                         plannedSessionId = state.plannedSessionId,
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
                         completed = completed,
                         actualMin = actualMin,
                         distractions = distractions
@@ -384,21 +389,15 @@ class FocusForegroundService : Service() {
                     themeId = state.themeId,
                     subjectId = state.subjectId,
                     taskName = state.taskName.takeIf { it.isNotBlank() },
-<<<<<<< HEAD
-=======
                     plannedSessionId = state.plannedSessionId,
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
                     completed = completed,
                     actualMin = actualMin,
                     distractions = distractions
                 )
             )
-<<<<<<< HEAD
-=======
             runCatching {
                 focusRepository.markDistractionsSynced(distractions.mapNotNull { it.eventId })
             }
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
         }
 
         val finalResult = response ?: FocusSessionResponse(
@@ -464,9 +463,6 @@ class FocusForegroundService : Service() {
                 val label = focusSessionManager.resolveAppLabel(foregroundPkg)
                 val state = focusSessionManager.getState()
                 if (shouldRecordAttempt) {
-<<<<<<< HEAD
-                    val attempt = DistractionItemDto(foregroundPkg, label, Instant.now().toString())
-=======
                     val eventId = java.util.UUID.randomUUID().toString()
                     val nowMs = System.currentTimeMillis()
                     val atIso = Instant.ofEpochMilli(nowMs).toString()
@@ -477,7 +473,6 @@ class FocusForegroundService : Service() {
                         at = atIso
                     )
                     val localKey = state.localSessionKey ?: state.sessionId ?: "local_${state.startedAt}"
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
                     serviceScope.launch {
                         runCatching { activeFocusSessionStore.save(focusSessionManager.toPersistedSession()) }
                         runCatching {
@@ -495,10 +490,7 @@ class FocusForegroundService : Service() {
                         if (!sessionId.isNullOrBlank() && !sessionId.startsWith("local_")) {
                             runCatching {
                                 focusRepository.submitDistractions(sessionId, listOf(attempt))
-<<<<<<< HEAD
-=======
                                 focusRepository.markDistractionsSynced(listOf(eventId))
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
                             }.onFailure { err ->
                                 focusSessionManager.recordDistractionItem(attempt)
                                 Log.w(TAG, "Failed to log UsageStats distraction attempt", err)
@@ -546,14 +538,51 @@ class FocusForegroundService : Service() {
     }
 
     private fun createNotificationChannel() {
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            "Focus Timer",
-            NotificationManager.IMPORTANCE_LOW
-        ).apply {
-            description = "Active focus session timer"
+        AppNotificationChannels.ensureAll(this)
+    }
+
+    private suspend fun showFocusCompletionNotification(
+        taskName: String,
+        completedMin: Int,
+        hasPlannedSession: Boolean
+    ) {
+        if (!PermissionHelper.isNotificationGranted(this)) return
+        AppNotificationChannels.ensureAll(this)
+        val prefs = runCatching { userPreferencesManager.notificationPreferencesFlow.first() }.getOrNull()
+            ?: NotificationPreferencesSnapshot()
+
+        val title = getString(R.string.focus_completed_notif_title, taskName)
+        val body = getString(R.string.focus_completed_notif_body, completedMin, taskName)
+
+        fun buildActionPi(action: String, reqCode: Int): PendingIntent {
+            val intent = Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(StudyReminderConfig.MAIN_EXTRA_FOCUS_ACTION, action)
+            }
+            return PendingIntent.getActivity(
+                this,
+                reqCode,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
         }
-        getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
+
+        val builder = NotificationCompat.Builder(this, COMPLETION_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_logo)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(buildActionPi(if (hasPlannedSession) "open_focus_prompt" else "start_another", 700))
+            .addAction(0, getString(R.string.focus_notif_action_another), buildActionPi("start_another", 701))
+            .addAction(0, getString(R.string.focus_notif_action_break), buildActionPi("take_break", 702))
+            .addAction(0, getString(R.string.focus_notif_action_planner), buildActionPi("open_planner", 703))
+
+        if (!prefs.focusCompletionSoundEnabled && !prefs.focusCompletionVibrationEnabled) {
+            builder.setSilent(true)
+        }
+        getSystemService(NotificationManager::class.java)?.notify(COMPLETION_NOTIFICATION_ID, builder.build())
     }
 
     private fun updateNotification(state: FocusSessionSessionState) {
@@ -570,7 +599,8 @@ class FocusForegroundService : Service() {
             state.pomodoroPhase == PomodoroPhase.LONG_BREAK -> "Long Break"
             else -> "Focus · Cycle ${state.pomodoroCycle + 1}/${state.totalFocusCycles}"
         }
-        val title = "${state.taskName.ifBlank { getString(R.string.focus_session_default_name) }} · $phaseLabel"
+        val taskLabel = state.taskName.ifBlank { getString(R.string.focus_session_default_name) }
+        val title = "$taskLabel · $phaseLabel"
         val body = if (state.state == FocusSessionState.PAUSED) {
             "Paused · $timeStr remaining"
         } else {
@@ -588,10 +618,12 @@ class FocusForegroundService : Service() {
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$phaseLabel · $body"))
             .setSmallIcon(R.drawable.ic_logo)
             .setContentIntent(contentPi)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setSilent(true)
 
         if (state.mode != "strict") {
             val toggleAction = if (state.state == FocusSessionState.PAUSED) ACTION_RESUME else ACTION_PAUSE

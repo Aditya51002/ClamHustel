@@ -10,6 +10,7 @@ import com.example.clamhustel.feature.wellness.data.remote.ChatResponse
 import com.example.clamhustel.feature.wellness.data.remote.InsightsResponse
 import com.example.clamhustel.feature.wellness.data.remote.SupportResourceDto
 import com.example.clamhustel.feature.wellness.data.remote.NearbySupportDto
+import com.example.clamhustel.feature.wellness.data.remote.CompleteExerciseResponse
 import kotlinx.coroutines.flow.Flow
 
 interface WellnessRepository {
@@ -34,6 +35,16 @@ interface WellnessRepository {
     suspend fun getInsights(days: Int): Result<InsightsResponse>
     suspend fun getHelplines(country: String): Result<List<SupportResourceDto>>
     suspend fun getNearbySupport(lat: Double, lng: Double): Result<List<NearbySupportDto>>
+
+    // Relaxation Exercises
+    suspend fun completeRelaxationExercise(
+        type: String,
+        pattern: String? = null,
+        cyclesCompleted: Int = 0,
+        durationSec: Int = 0,
+        completed: Boolean,
+        clientEventId: String? = null
+    ): Result<CompleteExerciseResponse> = Result.Success(CompleteExerciseResponse())
 
     // Offline Sync
     suspend fun syncUnsynced() {}

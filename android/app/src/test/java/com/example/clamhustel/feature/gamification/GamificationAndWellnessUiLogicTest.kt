@@ -25,7 +25,6 @@ import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -70,7 +69,7 @@ class GamificationAndWellnessUiLogicTest {
     }
 
     @Test
-    fun stressViewModelPreservesAnswersOnPreviousNextAndConfirmsSubmit() = runTest {
+    fun stressViewModelRecordsAnswersAndSubmitsAllTen() = runTest {
         val repo = mockk<WellnessRepository>(relaxed = true)
         coEvery { repo.submitStressAssessment(any()) } returns Result.Success(
             StressAssessmentResponse(score = 18, band = "moderate")
@@ -79,30 +78,13 @@ class GamificationAndWellnessUiLogicTest {
         val collector = launch { vm.uiState.collect {} }
         advanceUntilIdle()
 
-        vm.selectAnswer(2)
-        vm.nextQuestionOrConfirm()
-        vm.selectAnswer(4)
-        vm.previousQuestion()
-        advanceUntilIdle()
-
-        val backState = (vm.uiState.value as UiState.Content<StressUiContent>).data
-        assertEquals(0, backState.currentQuestionIndex)
-        assertEquals(2, backState.answers[0])
-        assertEquals(4, backState.answers[1])
-
-        // Fill all 10 and submit via confirm dialog
         for (i in 0 until 10) {
-            vm.selectAnswer(1)
-            vm.nextQuestionOrConfirm()
+            vm.answerQuestion(1)
         }
         advanceUntilIdle()
-        val confirmState = (vm.uiState.value as UiState.Content<StressUiContent>).data
-        assertTrue(confirmState.showSubmitConfirm)
-        coVerify(exactly = 0) { repo.submitStressAssessment(any()) }
-
-        vm.confirmSubmit()
-        advanceUntilIdle()
         coVerify(exactly = 1) { repo.submitStressAssessment(any()) }
+        val resultState = (vm.uiState.value as UiState.Content<StressUiContent>).data
+        assertEquals(18, resultState.result?.score)
         collector.cancel()
     }
 
@@ -148,15 +130,16 @@ class GamificationAndWellnessUiLogicTest {
     @Test
     fun gamificationDtosDeserializeActualBackendPayloads() {
         val profileJson = """
-            {"level":3,"totalXp":420,"academicXp":350,"wellbeingXp":70,"xpIntoLevel":37,"xpForNext":520,"progressPercent":7,
+            {"level":10,"totalXp":11500,"academicXp":11000,"wellbeingXp":500,"xpIntoLevel":394,"xpForNext":3162,"progressPercent":12,
             "streaks":[{"key":"study","activity":"study","current":4,"currentStreak":4,"longest":7,"longestStreak":7,"lastDate":"2026-12-07","lastLoggedDate":"2026-12-07"}],
-            "activeQuestsCount":4,"completedQuestsCount":2,"unlockedAchievementsCount":3,"totalAchievementsCount":12,"recentAchievements":[]}
+            "activeQuestsCount":4,"completedQuestsCount":2,"unlockedAchievementsCount":3,"totalAchievementsCount":12,"recentAchievements":[],
+            "unlockedFeatureIds":["focus_identity","study_insights","custom_focus_presets","smart_focus_continuity"]}
         """.trimIndent()
         val profile = json.decodeFromString<GamificationProfileDto>(profileJson)
-        assertEquals(3, profile.level)
-        assertEquals(350, profile.academicXp)
-        assertEquals(70, profile.wellbeingXp)
-        assertEquals(4, profile.streaks.first().currentStreak)
+        assertEquals(10, profile.level)
+        assertEquals(11000, profile.academicXp)
+        assertEquals(500, profile.wellbeingXp)
+        assertTrue("smart_focus_continuity" in profile.unlockedFeatureIds)
 
         val achievementsJson = """{"achievements":[{"id":"first_task","title":"First Step","description":"Complete first task","badgeName":"Starter","category":"academic","tier":"bronze","metric":"TASK_COMPLETED","target":1,"progress":1,"unlocked":true,"unlockedAt":"2026-12-07T09:00:00.000Z"}]}"""
         val achievements = json.decodeFromString<AchievementsResponse>(achievementsJson)

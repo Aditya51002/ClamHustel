@@ -88,6 +88,11 @@ exports.rescheduleSession = async (req, res) => {
   res.json({ session });
 };
 
+exports.extendSession = async (req, res) => {
+  const result = await scheduleService.extendSession(req.params.id, req.user.id, req.body);
+  res.json(result);
+};
+
 exports.getSessionReward = async (req, res) => {
   const reward = await scheduleService.getSessionReward(req.params.id, req.user.id);
   res.json(reward);

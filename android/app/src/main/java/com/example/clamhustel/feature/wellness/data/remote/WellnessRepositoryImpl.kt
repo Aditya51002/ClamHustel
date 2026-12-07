@@ -143,6 +143,28 @@ class WellnessRepositoryImpl @Inject constructor(
         return safeApiCall { api.getNearbySupport(lat, lng) }
     }
 
+    override suspend fun completeRelaxationExercise(
+        type: String,
+        pattern: String?,
+        cyclesCompleted: Int,
+        durationSec: Int,
+        completed: Boolean,
+        clientEventId: String?
+    ): Result<CompleteExerciseResponse> {
+        return safeApiCall {
+            api.completeExercise(
+                CompleteExerciseRequest(
+                    type = type,
+                    pattern = pattern,
+                    cyclesCompleted = cyclesCompleted,
+                    durationSec = durationSec,
+                    completed = completed,
+                    clientEventId = clientEventId
+                )
+            )
+        }
+    }
+
     override suspend fun syncUnsynced() {
         for (mood in moodDao.getUnsyncedMoods()) {
             val tagsList = mood.tags.split(",").map { it.trim() }.filter { it.isNotEmpty() }

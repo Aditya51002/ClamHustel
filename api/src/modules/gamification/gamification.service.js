@@ -26,6 +26,14 @@ exports.getProfile = async (userId) => {
   const achievements = await achievementService.getAchievementsForUser(userId, profile, streaks);
   const unlocked = achievements.filter((a) => a.unlocked);
   const levelInfo = xpService.levelFromXp(profile.totalXp || 0, config.levelCurve);
+  const permanentUnlockSet = new Set(profile.unlockedFeatureIds || []);
+  const featureUnlocks = (config.featureUnlocks || []).map((u) => ({
+    id: u.id,
+    level: u.level,
+    title: u.title,
+    description: u.description,
+    unlocked: levelInfo.level >= u.level || permanentUnlockSet.has(u.id)
+  }));
 
   return {
     level: levelInfo.level,
@@ -42,7 +50,9 @@ exports.getProfile = async (userId) => {
     totalAchievementsCount: achievements.length,
     recentAchievements: unlocked
       .sort((a, b) => String(b.unlockedAt || '').localeCompare(String(a.unlockedAt || '')))
-      .slice(0, 3)
+      .slice(0, 3),
+    featureUnlocks,
+    unlockedFeatureIds: featureUnlocks.filter((u) => u.unlocked).map((u) => u.id)
   };
 };
 
@@ -102,4 +112,21 @@ exports.getQuests = async (userId) => {
 exports.getStreaks = async (userId) => {
   const streaks = await Streak.find({ userId }).lean();
   return { streaks: streaks.map(streakService.formatStreak) };
+};
+
+exports.getUnlocks = async (userId) => {
+  const profile = await ensureProfile(userId);
+  const levelInfo = xpService.levelFromXp(profile.totalXp || 0, config.levelCurve);
+  const permanentSet = new Set(profile.unlockedFeatureIds || []);
+  const unlocks = (config.featureUnlocks || []).map((u) => ({
+    id: u.id,
+    level: u.level,
+    title: u.title,
+    description: u.description,
+    unlocked: levelInfo.level >= u.level || permanentSet.has(u.id)
+  }));
+  return {
+    level: levelInfo.level,
+    unlocks
+  };
 };

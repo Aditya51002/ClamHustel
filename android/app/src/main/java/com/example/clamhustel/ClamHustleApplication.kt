@@ -2,6 +2,7 @@ package com.example.clamhustel
 
 import android.app.Application
 import com.example.clamhustel.core.designsystem.network.ConnectivityMonitor
+import com.example.clamhustel.core.notifications.AppNotificationChannels
 import com.example.clamhustel.core.offline.AppSyncWorker
 import com.example.clamhustel.core.offline.OfflineSyncCoordinator
 import com.example.clamhustel.feature.study.data.StudySyncWorker
@@ -27,6 +28,7 @@ class ClamHustleApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        AppNotificationChannels.ensureAll(this)
         AppSyncWorker.enqueuePeriodic(this)
         StudySyncWorker.enqueuePeriodic(this)
 

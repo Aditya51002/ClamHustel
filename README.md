@@ -113,6 +113,7 @@ Open the `android/` directory in Android Studio. Ensure you create a `local.prop
 | POST | `/api/v1/schedules/:id/miss` | Mark session `MISSED` (0 XP) | Yes |
 | POST | `/api/v1/schedules/:id/cancel` | Cancel session (`CANCELLED`) | Yes |
 | POST | `/api/v1/schedules/:id/reschedule` | Reschedule active/missed session to a new non-overlapping slot | Yes |
+| POST | `/api/v1/schedules/:id/extend` | Extend study session duration & shift overlapping upcoming sessions | Yes |
 | GET | `/api/v1/schedules/:id/reward` | Inspect session base XP, lateness, potential XP, and earned XP | Yes |
 | POST | `/api/v1/schedules/generate` | Generate AI schedule preview | Yes |
 | POST | `/api/v1/schedules/accept` | Accept AI study schedule | Yes |
@@ -129,6 +130,7 @@ Open the `android/` directory in Android Studio. Ensure you create a `local.prop
 | GET | `/api/v1/gamification/achievements` | Full badge catalog with tier, category, progress & unlock state | Yes |
 | GET | `/api/v1/gamification/quests` | Daily, weekly, and special quests in user's configured timezone | Yes |
 | GET | `/api/v1/gamification/streaks` | User streaks with daily activity history | Yes |
+| GET | `/api/v1/gamification/unlocks` | Level-based feature unlocks (Level 3–30, including Smart Focus Continuity at Lv 10) | Yes |
 | POST | `/api/v1/wellness/exercises/complete` | Record breathing/grounding exercise completion (awards XP only when completed) | Yes |
 | POST/PATCH | `/api/v1/focus/sessions` | Focus sessions, `plannedSessionId` link, distraction batches & stats | Yes |
 
@@ -148,5 +150,6 @@ Open the `android/` directory in Android Studio. Ensure you create a `local.prop
 ## Migrations, Compatibility & Android Permissions
 
 - **MongoDB `StudySession` & `FocusSession`:** New accountability fields (`status`, `timezone`, `scheduledStartAt`, `scheduledEndAt`, `actualStartedAt`, `completedAt`, `missedAt`, `cancelledAt`, `lateStartMinutes`, `xpEarned`, `xpAwarded`, `requiresAttention`, `rescheduledCount`, `focusSessionId`) default backward-compatibly (`SCHEDULED`, `done` synced to `status === 'COMPLETED'`, legacy `done: true` records treated as `COMPLETED`). `FocusSession` adds optional `plannedSessionId`; `DistractionAttempt` adds optional `eventId` with a unique sparse index `(userId, sessionId, eventId)` for idempotent batch retries.
-- **Android Room (`v2 -> v3`):** `DatabaseModule.MIGRATION_2_3` alters `study_sessions` with accountability/XP columns (backfilling `status = 'COMPLETED'` where `done = 1`) and creates `focus_distraction_events` for durable distraction logging across process restarts.
+- **Android Room (`v2 -> v3 -> v4`):** `MIGRATION_2_3` alters `study_sessions` with accountability/XP columns and creates `focus_distraction_events`; `MIGRATION_3_4` adds `originalDate`, `originalStartMin`, `originalDurationMin`, `extensionMinutes`, `extensionCount`, and `adjustmentReason`.
+- **Notification Channels & Audio:** Dedicated v2 channels (`focus_timer_silent_v2`, `focus_completion_v2`, `study_reminders_v2`, `progress_updates_v2`, `general_reminders_v2`) with bundled `res/raw/` audio chimes (`focus_complete_chime.wav`, `study_reminder_tone.wav`, `progress_reward_chime.wav`) and DataStore-backed notification/continuity preferences.
 - **Android Notifications & Exact Alarms:** `AndroidManifest.xml` declares `POST_NOTIFICATIONS` (runtime on Android 13+) and `SCHEDULE_EXACT_ALARM` (exact alarm permission on Android 12+). If exact alarms or notifications are denied, `StudyReminderScheduler` falls back to inexact `AlarmManager.setAndAllowWhileIdle` + `WorkManager` reconciliation (`StudySessionReconcileWorker`), while `PlanScreen` displays an actionable in-app prompt.

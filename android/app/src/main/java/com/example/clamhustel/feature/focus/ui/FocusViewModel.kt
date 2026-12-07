@@ -24,6 +24,7 @@ import com.example.clamhustel.feature.focus.service.FocusForegroundService
 import com.example.clamhustel.feature.focus.service.FocusServiceEvent
 import com.example.clamhustel.feature.study.data.StudyRepository
 import com.example.clamhustel.feature.study.data.local.SubjectEntity
+import com.example.clamhustel.feature.study.domain.SmartFocusContinuityEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,7 +68,11 @@ data class FocusUiState(
     val pomodoroConfig: PomodoroConfig = PomodoroConfig(),
     val statusNotice: String? = null,
     val isOfflineSession: Boolean = false,
-    val linkedPlannedSessionId: String? = null
+    val linkedPlannedSessionId: String? = null,
+    val showContinuityPrompt: Boolean = false,
+    val preferredExtensionMin: Int = 20,
+    val adaptiveNotice: String? = null,
+    val continuityConflictNotice: String? = null
 )
 
 @HiltViewModel
@@ -76,12 +81,8 @@ class FocusViewModel @Inject constructor(
     private val focusSessionManager: FocusSessionManager = FocusSessionManager("normal", 25),
     private val activeFocusSessionStore: ActiveFocusSessionStore? = null,
     private val studyRepository: StudyRepository? = null,
-<<<<<<< HEAD
-    private val offlineSyncCoordinator: OfflineSyncCoordinator? = null
-=======
     private val offlineSyncCoordinator: OfflineSyncCoordinator? = null,
     @ApplicationContext private val appContext: Context? = null
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
 ) : ViewModel() {
 
     private companion object {
@@ -189,20 +190,29 @@ class FocusViewModel @Inject constructor(
                 when (event) {
                     is FocusServiceEvent.SessionCompleted -> {
                         focusSessionManager.resetToIdle()
-                        _uiState.update {
-                            it.copy(
-                                isRunning = false,
-                                isPaused = false,
-                                isMinimized = false,
-                                showResultScreen = true,
-                                lastSessionResult = event.response,
-                                requiresCooldown = false,
-                                statusNotice = if (event.syncFailed) {
-                                    "Session ended, but server sync failed. Stats may update later."
-                                } else null
-                            )
+                        val hadPlannedSession = !_uiState.value.linkedPlannedSessionId.isNullOrBlank()
+                        viewModelScope.launch {
+                            val extMin = runCatching { studyRepository?.getPreferredExtensionMinutes() }.getOrNull() ?: 20
+                            _uiState.update {
+                                it.copy(
+                                    isRunning = false,
+                                    isPaused = false,
+                                    isMinimized = false,
+                                    showResultScreen = !(hadPlannedSession && event.response.completed),
+                                    showContinuityPrompt = hadPlannedSession && event.response.completed,
+                                    preferredExtensionMin = extMin,
+                                    lastSessionResult = event.response,
+                                    requiresCooldown = false,
+                                    statusNotice = if (event.syncFailed) {
+                                        "Session ended, but server sync failed. Stats may update later."
+                                    } else null
+                                )
+                            }
+                            if (event.response.completed) {
+                                runCatching { studyRepository?.checkAndNotifyLevelProgression() }
+                            }
+                            loadStats()
                         }
-                        loadStats()
                     }
                     is FocusServiceEvent.UsageAccessRevoked -> {
                         _uiState.update { it.copy(statusNotice = event.message) }
@@ -408,7 +418,8 @@ class FocusViewModel @Inject constructor(
                 totalPlannedSec = clamped * 60,
                 taskName = taskName,
                 selectedSubjectId = subjectId,
-                linkedPlannedSessionId = plannedSessionId
+                linkedPlannedSessionId = plannedSessionId,
+                adaptiveNotice = null
             )
         }
     }
@@ -420,8 +431,62 @@ class FocusViewModel @Inject constructor(
         taskName: String,
         durationMin: Int
     ) {
-        prepareForPlannedSession(plannedSessionId, subjectId, taskName, durationMin)
-        startSession(context, plannedSessionId = plannedSessionId)
+        if (_uiState.value.isRunning) return
+        val repo = studyRepository
+        if (repo == null || plannedSessionId.isNullOrBlank()) {
+            prepareForPlannedSession(plannedSessionId, subjectId, taskName, durationMin)
+            startSession(context, plannedSessionId = plannedSessionId)
+            return
+        }
+        viewModelScope.launch {
+            val localId = plannedSessionId.removePrefix("local_").toLongOrNull() ?: 0L
+            val remoteId = plannedSessionId.takeUnless { it.startsWith("local_") }
+            val session = runCatching { repo.getSessionByKey(localId, remoteId) }.getOrNull()
+            if (session == null) {
+                prepareForPlannedSession(plannedSessionId, subjectId, taskName, durationMin)
+                startSession(context, plannedSessionId = plannedSessionId)
+                return@launch
+            }
+            val unlocked = runCatching { repo.isSmartContinuityUnlockedAndEnabled() }.getOrDefault(false)
+            val currentState = _uiState.value
+            val plan = SmartFocusContinuityEngine.computeAdaptiveFocusPlan(
+                session = session,
+                nowMs = System.currentTimeMillis(),
+                pomodoroConfig = currentState.pomodoroConfig,
+                isPomodoroMode = currentState.activeTab == "Pomodoro",
+                smartContinuityUnlocked = unlocked,
+                smartContinuityEnabled = true,
+                userDefaultFocusMin = currentState.pomodoroConfig.focusMin
+            )
+            val notice = if (plan.isAdaptive && plan.durationMin != session.durationMin) {
+                "Smart Continuity: adapted to ${plan.durationMin}m remaining in session"
+            } else if (plan.isAdaptive) {
+                "Smart Continuity active (${plan.durationMin}m window)"
+            } else null
+
+            _uiState.update {
+                it.copy(
+                    selectedDurationMinutes = plan.focusBlockMin.coerceIn(1, MAX_DURATION_MINUTES),
+                    customDurationInput = plan.focusBlockMin.coerceIn(1, MAX_DURATION_MINUTES).toString(),
+                    timeLeftSec = plan.focusBlockMin * 60,
+                    totalPlannedSec = plan.focusBlockMin * 60,
+                    totalFocusCycles = plan.totalCycles,
+                    pomodoroConfig = if (plan.isAdaptive && currentState.activeTab == "Pomodoro") {
+                        currentState.pomodoroConfig.copy(
+                            focusMin = plan.focusBlockMin,
+                            shortBreakMin = plan.shortBreakMin,
+                            longBreakMin = plan.longBreakMin,
+                            cyclesBeforeLongBreak = plan.totalCycles
+                        )
+                    } else currentState.pomodoroConfig,
+                    taskName = taskName,
+                    selectedSubjectId = subjectId,
+                    linkedPlannedSessionId = plannedSessionId,
+                    adaptiveNotice = notice
+                )
+            }
+            startSession(context, plannedSessionId = plannedSessionId)
+        }
     }
 
     fun startSession(context: Context, plannedSessionId: String? = _uiState.value.linkedPlannedSessionId) {
@@ -636,9 +701,6 @@ class FocusViewModel @Inject constructor(
             0
         }
 
-<<<<<<< HEAD
-        val distractions = focusSessionManager.consumeRecordedDistractions()
-=======
         val localKey = currentSession.localSessionKey ?: state.activeSessionId ?: "local_${currentSession.startedAt}"
         val roomDistractions = kotlinx.coroutines.runBlocking {
             runCatching { focusRepository.getUnsyncedDistractions(localKey) }.getOrDefault(emptyList())
@@ -646,7 +708,6 @@ class FocusViewModel @Inject constructor(
         val memoryDistractions = focusSessionManager.consumeRecordedDistractions()
         val distractions = (roomDistractions + memoryDistractions)
             .distinctBy { it.eventId ?: "${it.packageName}_${it.at}" }
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
         focusSessionManager.resetToIdle()
         runCatching { context.stopService(Intent(context, FocusForegroundService::class.java)) }
 
@@ -662,14 +723,10 @@ class FocusViewModel @Inject constructor(
 
             if (sessionId != null && !sessionId.startsWith("local_") && currentSession.pomodoroPhase == PomodoroPhase.FOCUS) {
                 if (distractions.isNotEmpty()) {
-<<<<<<< HEAD
-                    runCatching { focusRepository.submitDistractions(sessionId, distractions) }
-=======
                     runCatching {
                         focusRepository.submitDistractions(sessionId, distractions)
                         focusRepository.markDistractionsSynced(distractions.mapNotNull { it.eventId })
                     }
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
                 }
                 runCatching {
                     resultResponse = focusRepository.endSession(sessionId, completed, actualMin)
@@ -683,33 +740,12 @@ class FocusViewModel @Inject constructor(
                             themeId = currentSession.themeId,
                             subjectId = currentSession.subjectId,
                             taskName = currentSession.taskName.takeIf { it.isNotBlank() },
-<<<<<<< HEAD
-=======
                             plannedSessionId = currentSession.plannedSessionId?.takeUnless { it.startsWith("local_") },
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
                             completed = completed,
                             actualMin = actualMin,
                             distractions = distractions
                         )
                     )
-<<<<<<< HEAD
-                }
-            } else if (sessionId?.startsWith("local_") == true && currentSession.pomodoroPhase == PomodoroPhase.FOCUS) {
-                syncQueued = true
-                focusRepository.enqueueOfflineSession(
-                    FocusOfflineSyncPayload(
-                        mode = currentSession.mode,
-                        plannedMin = currentSession.plannedMin,
-                        startedAtIso = startedAtIso,
-                        themeId = currentSession.themeId,
-                        subjectId = currentSession.subjectId,
-                        taskName = currentSession.taskName.takeIf { it.isNotBlank() },
-                        completed = completed,
-                        actualMin = actualMin,
-                        distractions = distractions
-                    )
-                )
-=======
                 }
             } else if (sessionId?.startsWith("local_") == true && currentSession.pomodoroPhase == PomodoroPhase.FOCUS) {
                 syncQueued = true
@@ -730,7 +766,6 @@ class FocusViewModel @Inject constructor(
                 runCatching {
                     focusRepository.markDistractionsSynced(distractions.mapNotNull { it.eventId })
                 }
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
             }
 
             val finalResponse = resultResponse ?: FocusSessionResponse(
@@ -768,7 +803,109 @@ class FocusViewModel @Inject constructor(
 
     fun dismissResultScreen() {
         _uiState.update {
-            it.copy(showResultScreen = false, lastSessionResult = null, isMinimized = false)
+            it.copy(
+                showResultScreen = false,
+                showContinuityPrompt = false,
+                lastSessionResult = null,
+                isMinimized = false
+            )
+        }
+    }
+
+    fun dismissContinuityPrompt() {
+        _uiState.update {
+            it.copy(
+                showContinuityPrompt = false,
+                showResultScreen = false,
+                lastSessionResult = null
+            )
+        }
+    }
+
+    fun continuePlannedSessionStudying(context: Context, extensionMin: Int = _uiState.value.preferredExtensionMin) {
+        val state = _uiState.value
+        val plannedId = state.linkedPlannedSessionId ?: return
+        viewModelScope.launch {
+            val localId = plannedId.removePrefix("local_").toLongOrNull() ?: 0L
+            val remoteId = plannedId.takeUnless { it.startsWith("local_") }
+            val session = runCatching { studyRepository?.getSessionByKey(localId, remoteId) }.getOrNull()
+            var conflictMsg: String? = null
+            if (session != null) {
+                val shiftResult = runCatching { studyRepository?.extendStudySession(session, extensionMin) }.getOrNull()
+                if (shiftResult != null && shiftResult.conflicts.isNotEmpty()) {
+                    conflictMsg = "${shiftResult.conflicts.size} upcoming session(s) could not be shifted cleanly; check Study Planner to reschedule."
+                } else if (shiftResult != null && shiftResult.shiftedSessions.isNotEmpty()) {
+                    conflictMsg = "Extended +${extensionMin}m and shifted ${shiftResult.shiftedSessions.size} upcoming session(s)."
+                }
+            }
+            val safeMin = extensionMin.coerceIn(1, MAX_DURATION_MINUTES)
+            _uiState.update {
+                it.copy(
+                    showContinuityPrompt = false,
+                    showResultScreen = false,
+                    selectedDurationMinutes = safeMin,
+                    customDurationInput = safeMin.toString(),
+                    timeLeftSec = safeMin * 60,
+                    totalPlannedSec = safeMin * 60,
+                    adaptiveNotice = "Continuing planned study (+${safeMin}m)",
+                    continuityConflictNotice = conflictMsg
+                )
+            }
+            startSession(context, plannedSessionId = plannedId)
+        }
+    }
+
+    fun finishPlannedSession() {
+        val plannedId = _uiState.value.linkedPlannedSessionId
+        viewModelScope.launch {
+            if (!plannedId.isNullOrBlank()) {
+                val localId = plannedId.removePrefix("local_").toLongOrNull() ?: 0L
+                val remoteId = plannedId.takeUnless { it.startsWith("local_") }
+                val session = runCatching { studyRepository?.getSessionByKey(localId, remoteId) }.getOrNull()
+                if (session != null) {
+                    runCatching {
+                        studyRepository?.completeStudySession(
+                            session = session,
+                            focusSessionId = _uiState.value.lastSessionResult?._id?.takeUnless { it.startsWith("local_") }
+                        )
+                    }
+                }
+            }
+            _uiState.update {
+                it.copy(
+                    showContinuityPrompt = false,
+                    showResultScreen = true,
+                    linkedPlannedSessionId = null
+                )
+            }
+        }
+    }
+
+    fun takeBreakAfterPlannedFocus(context: Context) {
+        val breakMin = _uiState.value.pomodoroConfig.shortBreakMin.coerceIn(1, 30)
+        _uiState.update {
+            it.copy(
+                showContinuityPrompt = false,
+                showResultScreen = false,
+                activeTab = "Pomodoro",
+                selectedDurationMinutes = breakMin,
+                customDurationInput = breakMin.toString(),
+                taskName = "Break",
+                adaptiveNotice = "Taking a ${breakMin}m break before next study block"
+            )
+        }
+        startSession(context, plannedSessionId = _uiState.value.linkedPlannedSessionId)
+    }
+
+    fun applyNotificationFocusAction(action: String, context: Context) {
+        when (action) {
+            "start_another" -> _uiState.update {
+                it.copy(showResultScreen = false, showContinuityPrompt = false, isMinimized = false)
+            }
+            "take_break" -> takeBreakAfterPlannedFocus(context)
+            "open_focus_prompt" -> if (_uiState.value.linkedPlannedSessionId != null && !_uiState.value.isRunning) {
+                _uiState.update { it.copy(showContinuityPrompt = true, showResultScreen = false) }
+            }
         }
     }
 }

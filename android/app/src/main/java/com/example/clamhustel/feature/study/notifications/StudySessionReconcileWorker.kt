@@ -45,8 +45,17 @@ class StudySessionReconcileWorker(
                     val subjectName = repository.resolveSubjectName(session.subjectId)
                     val title = session.title?.takeIf { it.isNotBlank() } ?: session.goal ?: subjectName
                     when (type) {
-                        StudyReminderType.REMINDER_10_MIN ->
-                            helper.showUpcomingNotification(key, subjectName, title, "${session.durationMin} min")
+                        StudyReminderType.REMINDER_10_MIN -> {
+                            val leadMinutes = repository.getUpcomingLeadMinutes()
+                            helper.showUpcomingNotification(
+                                sessionKey = key,
+                                subjectName = subjectName,
+                                sessionTitle = title,
+                                timeLabel = "${session.durationMin} min",
+                                leadMinutes = leadMinutes,
+                                durationMin = session.durationMin
+                            )
+                        }
                         StudyReminderType.REMINDER_START ->
                             helper.showStartTimeNotification(key, session.localId, session.remoteId, subjectName, session.durationMin, title)
                         StudyReminderType.REMINDER_END ->

@@ -28,3 +28,8 @@ exports.getStreaks = async (req, res) => {
   const data = await gamificationService.getStreaks(req.user.id);
   res.json(data);
 };
+
+exports.getUnlocks = async (req, res) => {
+  const data = await gamificationService.getUnlocks(req.user.id);
+  res.json(data);
+};

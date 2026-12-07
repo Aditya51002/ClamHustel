@@ -43,6 +43,7 @@ import com.example.clamhustel.core.designsystem.glass.glassSurface
 import com.example.clamhustel.core.designsystem.glass.glassTopAppBarColors
 import com.example.clamhustel.feature.progress.ui.components.ChallengeProgressCard
 import com.example.clamhustel.feature.progress.ui.components.FocusStatsCard
+import com.example.clamhustel.feature.progress.ui.components.LevelUnlocksCard
 import com.example.clamhustel.feature.progress.ui.components.ProgressEmptyState
 import com.example.clamhustel.feature.progress.ui.components.ProgressMetricCard
 import com.example.clamhustel.feature.progress.ui.components.QuizPerformanceCard
@@ -245,6 +246,11 @@ fun ProgressDashboardContent(
                             ) { challenge ->
                                 ChallengeProgressCard(challenge = challenge)
                             }
+                        }
+
+                        // I. Level-Based Feature Unlocks
+                        item(key = "level-unlocks") {
+                            LevelUnlocksCard(currentLevel = overview.level)
                         }
                     }
                 }

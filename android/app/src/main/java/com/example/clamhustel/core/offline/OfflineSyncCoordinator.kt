@@ -3,18 +3,10 @@ package com.example.clamhustel.core.offline
 import android.util.Log
 import com.example.clamhustel.core.network.AcceptScheduleRequest
 import com.example.clamhustel.core.network.BatchDistractionsRequest
-<<<<<<< HEAD
-import com.example.clamhustel.core.network.EndFocusSessionRequest
-import com.example.clamhustel.core.network.MainApiService
-import com.example.clamhustel.core.network.StartFocusSessionRequest
-import com.example.clamhustel.core.network.TokenManager
-import com.example.clamhustel.core.network.UpdateDailyGoalRequest
-import com.example.clamhustel.core.network.UpdateUserRequest
-import com.example.clamhustel.feature.study.data.StudyRepository
-=======
 import com.example.clamhustel.core.network.CompleteStudySessionRequest
 import com.example.clamhustel.core.network.DistractionItemDto
 import com.example.clamhustel.core.network.EndFocusSessionRequest
+import com.example.clamhustel.core.network.ExtendStudySessionRequest
 import com.example.clamhustel.core.network.MainApiService
 import com.example.clamhustel.core.network.RescheduleStudySessionRequest
 import com.example.clamhustel.core.network.StartFocusSessionRequest
@@ -25,7 +17,6 @@ import com.example.clamhustel.core.network.UpdateUserRequest
 import com.example.clamhustel.feature.focus.data.local.FocusDistractionDao
 import com.example.clamhustel.feature.study.data.StudyRepository
 import com.example.clamhustel.feature.study.data.local.StudySessionDao
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
 import com.example.clamhustel.feature.wellness.data.remote.LearningProfileDto
 import com.example.clamhustel.feature.wellness.data.remote.StressAssessmentRequest
 import com.example.clamhustel.feature.wellness.data.remote.WellnessApiService
@@ -57,13 +48,9 @@ class OfflineSyncCoordinator @Inject constructor(
     private val wellnessRepository: WellnessRepository,
     private val mainApiService: MainApiService,
     private val wellnessApiService: WellnessApiService,
-<<<<<<< HEAD
-    private val json: Json
-=======
     private val json: Json,
     private val studySessionDao: StudySessionDao? = null,
     private val focusDistractionDao: FocusDistractionDao? = null
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
 ) {
     private val syncMutex = Mutex()
 
@@ -131,8 +118,6 @@ class OfflineSyncCoordinator @Inject constructor(
                 }
             }
 
-<<<<<<< HEAD
-=======
             // 4b. Flush durable focus distraction events with attached remote session IDs
             val distractionDao = focusDistractionDao
             if (distractionDao != null) {
@@ -163,7 +148,6 @@ class OfflineSyncCoordinator @Inject constructor(
                 }
             }
 
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
             // 5. Refresh shared dashboard caches best-effort if mutations synced
             if (syncedOps > 0) {
                 runCatching {
@@ -253,12 +237,8 @@ class OfflineSyncCoordinator @Inject constructor(
                             startedAt = payload.startedAtIso,
                             themeId = payload.themeId,
                             subjectId = payload.subjectId,
-<<<<<<< HEAD
-                            taskName = payload.taskName
-=======
                             taskName = payload.taskName,
                             plannedSessionId = payload.plannedSessionId
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
                         )
                     )
                     if (payload.distractions.isNotEmpty()) {
@@ -274,8 +254,6 @@ class OfflineSyncCoordinator @Inject constructor(
                         EndFocusSessionRequest(completed = payload.completed, actualMin = payload.actualMin)
                     )
                 }
-<<<<<<< HEAD
-=======
                 SyncOpType.START_STUDY_SESSION -> {
                     val payload = json.decodeFromString<StudySessionActionSyncPayload>(op.payloadJson)
                     val remoteId = resolveSessionRemoteId(payload.remoteId, payload.localId)
@@ -289,7 +267,13 @@ class OfflineSyncCoordinator @Inject constructor(
                     val payload = json.decodeFromString<StudySessionActionSyncPayload>(op.payloadJson)
                     val remoteId = resolveSessionRemoteId(payload.remoteId, payload.localId)
                     if (!remoteId.isNullOrBlank()) {
-                        mainApiService.completeStudySession(remoteId, CompleteStudySessionRequest(payload.focusSessionId))
+                        val res = mainApiService.completeStudySession(
+                            remoteId,
+                            CompleteStudySessionRequest(payload.focusSessionId)
+                        )
+                        if (res.xpAwarded && !res.duplicate) {
+                            studyRepository.notifyAuthoritativeCompletion(res.session, res.xpEarned)
+                        }
                     } else {
                         return OpOutcome(completed = false, error = "Session remoteId not yet synced")
                     }
@@ -324,7 +308,22 @@ class OfflineSyncCoordinator @Inject constructor(
                         return OpOutcome(completed = false, error = "Session remoteId not yet synced")
                     }
                 }
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
+                SyncOpType.EXTEND_STUDY_SESSION -> {
+                    val payload = json.decodeFromString<ExtendStudySessionSyncPayload>(op.payloadJson)
+                    val remoteId = resolveSessionRemoteId(payload.remoteId, payload.localId)
+                    if (!remoteId.isNullOrBlank()) {
+                        mainApiService.extendStudySession(
+                            remoteId,
+                            ExtendStudySessionRequest(
+                                extensionMin = payload.extensionMin,
+                                autoAdjustUpcoming = payload.autoAdjustUpcoming,
+                                clientEventId = payload.clientEventId
+                            )
+                        )
+                    } else {
+                        return OpOutcome(completed = false, error = "Session remoteId not yet synced")
+                    }
+                }
             }
             OpOutcome(completed = true)
         } catch (http: HttpException) {
@@ -342,15 +341,12 @@ class OfflineSyncCoordinator @Inject constructor(
         }
     }
 
-<<<<<<< HEAD
-=======
     private suspend fun resolveSessionRemoteId(remoteId: String?, localId: Long): String? {
         if (!remoteId.isNullOrBlank()) return remoteId
         if (localId <= 0L) return null
         return studySessionDao?.getSessionByLocalId(localId)?.remoteId
     }
 
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
     private suspend inline fun runIgnoreNotFound(crossinline block: suspend () -> Any?) {
         try {
             block()

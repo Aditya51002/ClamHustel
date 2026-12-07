@@ -958,11 +958,17 @@ exports.rescheduleSession = async (id, userId, { date, startMin, durationMin }, 
 
   const scheduledStartAt = zonedWallToUtc(date, startMin, tz);
   const scheduledEndAt = new Date(scheduledStartAt.getTime() + nextDuration * 60000);
+  const { scheduledStartAt: prevStartAt, scheduledEndAt: prevEndAt } = resolveScheduledBounds(existing, tz);
 
   const rescheduled = await StudySession.findOneAndUpdate(
     { _id: id, userId, status: { $in: ['SCHEDULED', 'IN_PROGRESS', 'MISSED', null] } },
     {
       $set: {
+        originalDate: existing.originalDate || existing.date,
+        originalStartMin: existing.originalStartMin ?? existing.startMin,
+        originalDurationMin: existing.originalDurationMin ?? existing.durationMin,
+        originalScheduledStartAt: existing.originalScheduledStartAt || prevStartAt,
+        originalScheduledEndAt: existing.originalScheduledEndAt || prevEndAt,
         date,
         startMin,
         durationMin: nextDuration,
@@ -977,13 +983,197 @@ exports.rescheduleSession = async (id, userId, { date, startMin, durationMin }, 
         xpEarned: 0,
         xpAwarded: false,
         requiresAttention: false,
+        adjustmentReason: 'MANUAL_RESCHEDULE',
         lastRescheduledAt: now
       },
-      $inc: { rescheduledCount: 1 }
+      $inc: { rescheduledCount: 1 },
+      $push: {
+        adjustmentHistory: {
+          previousDate: existing.date,
+          previousStartMin: existing.startMin,
+          previousDurationMin: existing.durationMin,
+          newDate: date,
+          newStartMin: startMin,
+          newDurationMin: nextDuration,
+          reason: 'MANUAL_RESCHEDULE',
+          adjustedAt: now
+        }
+      }
     },
     { new: true }
   );
   return enrichSession(rescheduled, tz, now);
+};
+
+exports.extendSession = async (
+  id,
+  userId,
+  { extensionMin, autoAdjustUpcoming = true, clientEventId = null } = {},
+  now = new Date()
+) => {
+  const existing = await StudySession.findOne({ _id: id, userId });
+  if (!existing) throw new AppError('Study session not found', 404, 'NOT_FOUND');
+
+  const tz = existing.timezone || await getUserTimeZone(userId);
+  if (clientEventId && existing.lastExtensionEventId === clientEventId) {
+    return {
+      session: enrichSession(existing, tz, now),
+      shiftedSessions: [],
+      conflicts: [],
+      duplicate: true
+    };
+  }
+
+  const status = resolveEffectiveStatus(existing);
+  if (status === 'COMPLETED' || status === 'CANCELLED' || status === 'MISSED') {
+    throw new AppError(`Cannot extend a ${status} study session`, 409, 'INVALID_SESSION_TRANSITION');
+  }
+
+  const safeExtension = Math.max(1, Math.min(120, Number(extensionMin) || 20));
+  const { scheduledStartAt: prevStartAt, scheduledEndAt: prevEndAt } = resolveScheduledBounds(existing, tz);
+  const newDurationMin = (Number(existing.durationMin) || 1) + safeExtension;
+  const newEndAt = new Date(prevStartAt.getTime() + newDurationMin * 60000);
+
+  const extended = await StudySession.findOneAndUpdate(
+    { _id: id, userId, status: { $in: ['SCHEDULED', 'IN_PROGRESS', null] } },
+    {
+      $set: {
+        originalDate: existing.originalDate || existing.date,
+        originalStartMin: existing.originalStartMin ?? existing.startMin,
+        originalDurationMin: existing.originalDurationMin ?? existing.durationMin,
+        originalScheduledStartAt: existing.originalScheduledStartAt || prevStartAt,
+        originalScheduledEndAt: existing.originalScheduledEndAt || prevEndAt,
+        durationMin: newDurationMin,
+        scheduledStartAt: prevStartAt,
+        scheduledEndAt: newEndAt,
+        requiresAttention: false,
+        adjustmentReason: 'SESSION_EXTENDED',
+        ...(clientEventId ? { lastExtensionEventId: clientEventId } : {})
+      },
+      $inc: {
+        extensionMinutes: safeExtension,
+        extensionCount: 1
+      },
+      $push: {
+        adjustmentHistory: {
+          previousDate: existing.date,
+          previousStartMin: existing.startMin,
+          previousDurationMin: existing.durationMin,
+          newDate: existing.date,
+          newStartMin: existing.startMin,
+          newDurationMin,
+          reason: 'SESSION_EXTENDED',
+          adjustedAt: now
+        }
+      }
+    },
+    { new: true }
+  );
+
+  const shiftedSessions = [];
+  const conflicts = [];
+
+  if (autoAdjustUpcoming && extended) {
+    const weekday = dateToWeekday(existing.date);
+    let availabilityForDay = [];
+    if (existing.planId) {
+      const plan = await StudyPlan.findOne({ _id: existing.planId, userId }).select('availability').lean();
+      if (plan && Array.isArray(plan.availability)) {
+        availabilityForDay = plan.availability.filter((w) => normalizeWeekday(w.day) === weekday);
+      }
+    }
+
+    const upcoming = await StudySession.find({
+      userId,
+      date: existing.date,
+      _id: { $ne: existing._id },
+      done: { $ne: true },
+      startMin: { $gte: existing.startMin },
+      $or: [
+        { status: 'SCHEDULED' },
+        { status: { $exists: false } },
+        { status: null }
+      ]
+    }).sort({ startMin: 1 });
+
+    let cursorEndMin = extended.startMin + extended.durationMin;
+    for (const candidate of upcoming) {
+      if (candidate.startMin >= cursorEndMin) {
+        cursorEndMin = candidate.startMin + candidate.durationMin;
+        continue;
+      }
+
+      const desiredStartMin = cursorEndMin;
+      const desiredEndMin = desiredStartMin + candidate.durationMin;
+      const withinDay = desiredEndMin <= 1440;
+      const withinAvailability = availabilityForDay.length === 0 ||
+        availabilityForDay.some((w) => desiredStartMin >= w.startMin && desiredEndMin <= w.endMin);
+
+      if (!withinDay || !withinAvailability) {
+        conflicts.push({
+          sessionId: String(candidate._id),
+          title: candidate.title || candidate.goal || 'Study session',
+          currentStartMin: candidate.startMin,
+          desiredStartMin,
+          desiredEndMin,
+          reason: !withinDay
+            ? 'Shifting this session would extend past the end of the day.'
+            : 'Shifting this session conflicts with your scheduled study availability.'
+        });
+        continue;
+      }
+
+      const candTz = candidate.timezone || tz;
+      const { scheduledStartAt: cPrevStart, scheduledEndAt: cPrevEnd } = resolveScheduledBounds(candidate, candTz);
+      const cNewStart = zonedWallToUtc(candidate.date, desiredStartMin, candTz);
+      const cNewEnd = new Date(cNewStart.getTime() + candidate.durationMin * 60000);
+
+      const updatedCand = await StudySession.findOneAndUpdate(
+        { _id: candidate._id, userId, status: { $in: ['SCHEDULED', null] } },
+        {
+          $set: {
+            originalDate: candidate.originalDate || candidate.date,
+            originalStartMin: candidate.originalStartMin ?? candidate.startMin,
+            originalDurationMin: candidate.originalDurationMin ?? candidate.durationMin,
+            originalScheduledStartAt: candidate.originalScheduledStartAt || cPrevStart,
+            originalScheduledEndAt: candidate.originalScheduledEndAt || cPrevEnd,
+            startMin: desiredStartMin,
+            scheduledStartAt: cNewStart,
+            scheduledEndAt: cNewEnd,
+            lateStartMinutes: 0,
+            requiresAttention: false,
+            adjustmentReason: 'PREVIOUS_SESSION_EXTENDED',
+            lastRescheduledAt: now
+          },
+          $inc: { rescheduledCount: 1 },
+          $push: {
+            adjustmentHistory: {
+              previousDate: candidate.date,
+              previousStartMin: candidate.startMin,
+              previousDurationMin: candidate.durationMin,
+              newDate: candidate.date,
+              newStartMin: desiredStartMin,
+              newDurationMin: candidate.durationMin,
+              reason: 'PREVIOUS_SESSION_EXTENDED',
+              adjustedAt: now
+            }
+          }
+        },
+        { new: true }
+      );
+      if (updatedCand) {
+        shiftedSessions.push(enrichSession(updatedCand, candTz, now));
+      }
+      cursorEndMin = desiredEndMin;
+    }
+  }
+
+  return {
+    session: enrichSession(extended, tz, now),
+    shiftedSessions,
+    conflicts,
+    duplicate: false
+  };
 };
 
 exports.getSessionReward = async (id, userId, now = new Date()) => {

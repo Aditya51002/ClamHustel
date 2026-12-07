@@ -160,6 +160,10 @@ exports.recomputeProfile = async (userId, dbSession = null, incrementEventType =
   const totalXp = Math.max(0, academicRaw + wellbeingRaw + generalRaw);
   const { level } = exports.levelFromXp(totalXp, config.levelCurve);
 
+  const earnedFeatureIds = (config.featureUnlocks || [])
+    .filter((u) => level >= u.level)
+    .map((u) => u.id);
+
   const update = {
     $set: {
       totalXp,
@@ -169,6 +173,9 @@ exports.recomputeProfile = async (userId, dbSession = null, incrementEventType =
       updatedAt: new Date()
     }
   };
+  if (earnedFeatureIds.length > 0) {
+    update.$addToSet = { unlockedFeatureIds: { $each: earnedFeatureIds } };
+  }
   if (incrementEventType) {
     update.$inc = { [`activityCounts.${incrementEventType}`]: 1 };
   }

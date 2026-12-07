@@ -1,25 +1,28 @@
 package com.example.clamhustel.feature.study.data
 
 import com.example.clamhustel.core.datastore.UserPreferencesManager
+import com.example.clamhustel.core.gamification.LevelUnlockCatalog
 import com.example.clamhustel.core.network.*
 import com.example.clamhustel.core.offline.AcceptPlanSyncPayload
+import com.example.clamhustel.core.offline.ExtendStudySessionSyncPayload
 import com.example.clamhustel.core.offline.OfflineCacheManager
 import com.example.clamhustel.core.offline.PendingSyncEnqueuer
 import com.example.clamhustel.core.offline.PendingSyncOpDao
-<<<<<<< HEAD
-=======
 import com.example.clamhustel.core.offline.RescheduleStudySessionSyncPayload
 import com.example.clamhustel.core.offline.StudySessionActionSyncPayload
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
 import com.example.clamhustel.core.offline.SubmitQuizAttemptSyncPayload
 import com.example.clamhustel.core.offline.SyncOpType
 import com.example.clamhustel.feature.study.data.local.*
 import com.example.clamhustel.feature.study.domain.SchedulePreviewValidator
+import com.example.clamhustel.feature.study.domain.ScheduleShiftResult
+import com.example.clamhustel.feature.study.domain.SmartFocusContinuityEngine
 import com.example.clamhustel.feature.study.notifications.StudyNotificationHelper
 import com.example.clamhustel.feature.study.notifications.StudyNotificationTracker
 import com.example.clamhustel.feature.study.notifications.StudyReminderConfig
 import com.example.clamhustel.feature.study.notifications.StudyReminderScheduler
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -39,14 +42,10 @@ class StudyRepository @Inject constructor(
     private val userPreferencesManager: UserPreferencesManager,
     private val offlineCacheManager: OfflineCacheManager? = null,
     private val pendingSyncEnqueuer: PendingSyncEnqueuer? = null,
-<<<<<<< HEAD
-    private val pendingSyncOpDao: PendingSyncOpDao? = null
-=======
     private val pendingSyncOpDao: PendingSyncOpDao? = null,
     private val studyReminderScheduler: StudyReminderScheduler? = null,
     private val studyNotificationHelper: StudyNotificationHelper? = null,
     private val studyNotificationTracker: StudyNotificationTracker? = null
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
 ) {
     val subjects: Flow<List<SubjectEntity>> = subjectDao.getAllSubjects()
     val tasks: Flow<List<TaskEntity>> = taskDao.getAllTasks()
@@ -240,11 +239,6 @@ class StudyRepository @Inject constructor(
                     priority = savedLocal.priority
                 )
             )
-<<<<<<< HEAD
-            studySessionDao.insert(session.copy(localId = localId, remoteId = res._id, isSynced = true))
-        } catch (_: Exception) {
-            pendingSyncEnqueuer?.scheduleBackgroundSync()
-=======
             val synced = dtoToEntity(res, localId = localId, fallbackSource = savedLocal.source)
             studySessionDao.insert(synced)
             studyReminderScheduler?.scheduleForSession(synced)
@@ -252,7 +246,6 @@ class StudyRepository @Inject constructor(
         } catch (_: Exception) {
             pendingSyncEnqueuer?.scheduleBackgroundSync()
             savedLocal
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
         }
     }
 
@@ -282,22 +275,6 @@ class StudyRepository @Inject constructor(
                         priority = localUpdated.priority
                     )
                 )
-<<<<<<< HEAD
-                studySessionDao.update(session.copy(isSynced = true))
-            } else {
-                val res = apiService.createSession(
-                    SessionRequest(
-                        subjectId = session.subjectId,
-                        taskId = session.taskId,
-                        date = session.date,
-                        startMin = session.startMin,
-                        durationMin = session.durationMin,
-                        goal = session.goal,
-                        done = session.done
-                    )
-                )
-                studySessionDao.update(session.copy(remoteId = res._id, isSynced = true))
-=======
                 val synced = dtoToEntity(res, localId = localUpdated.localId, fallbackSource = localUpdated.source)
                 studySessionDao.update(synced)
                 studyReminderScheduler?.scheduleForSession(synced)
@@ -318,7 +295,6 @@ class StudyRepository @Inject constructor(
                 val synced = dtoToEntity(res, localId = localUpdated.localId, fallbackSource = localUpdated.source)
                 studySessionDao.update(synced)
                 studyReminderScheduler?.scheduleForSession(synced)
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
             }
         } catch (_: Exception) {
             pendingSyncEnqueuer?.scheduleBackgroundSync()
@@ -334,8 +310,6 @@ class StudyRepository @Inject constructor(
         } catch (_: Exception) {
             pendingSyncEnqueuer?.enqueueRaw(SyncOpType.DELETE_STUDY_SESSION, resourceId = remoteId)
         }
-<<<<<<< HEAD
-=======
     }
 
     suspend fun startStudySession(
@@ -443,13 +417,6 @@ class StudyRepository @Inject constructor(
         studySessionDao.update(completed)
         studyReminderScheduler?.cancelForSession(completed)
 
-        val subjectName = resolveSubjectName(completed.subjectId)
-        studyNotificationHelper?.showCompletedNotification(
-            sessionKey = StudyReminderScheduler.sessionKeyFor(completed),
-            subjectName = subjectName,
-            xpEarned = xpEarned
-        )
-
         // Update linked task status locally when no other incomplete sessions remain for it
         completed.taskId?.let { linkedTaskId ->
             val allSessions = studySessionDao.getAllSessionsOnce()
@@ -473,6 +440,9 @@ class StudyRepository @Inject constructor(
                 val res = apiService.completeStudySession(remoteId, CompleteStudySessionRequest(focusSessionId))
                 val synced = dtoToEntity(res.session, localId = completed.localId, fallbackSource = completed.source)
                 studySessionDao.update(synced)
+                if (res.xpAwarded && !res.duplicate) {
+                    notifyAuthoritativeCompletion(res.session, res.xpEarned, nowMs)
+                }
                 synced
             } catch (_: Exception) {
                 pendingSyncEnqueuer?.enqueue(
@@ -490,6 +460,151 @@ class StudyRepository @Inject constructor(
             )
             return completed
         }
+    }
+
+    suspend fun notifyAuthoritativeCompletion(
+        dto: StudySessionDto,
+        xpEarned: Int,
+        nowMs: Long = System.currentTimeMillis()
+    ) {
+        val subjectName = resolveSubjectName(dto.subjectId ?: "")
+        val key = dto._id.takeIf { it.isNotBlank() } ?: "session_${dto.date}_${dto.startMin ?: 0}"
+        if (studyNotificationTracker?.markEventIfNotSent(key, "COMPLETED", nowMs / 60_000L) != false) {
+            studyNotificationHelper?.showCompletedNotification(
+                sessionKey = key,
+                subjectName = subjectName,
+                xpEarned = xpEarned
+            )
+        }
+        checkAndNotifyLevelProgression()
+    }
+
+    suspend fun checkAndNotifyLevelProgression() {
+        runCatching {
+            val profile = apiService.getGamificationProfile()
+            offlineCacheManager?.put("gamification_profile", profile)
+            val previousLevel = userPreferencesManager.lastStoredLevelFlow.first()
+            val permanentlyUnlocked = userPreferencesManager.unlockedFeaturesFlow.first()
+            val earnedIds = LevelUnlockCatalog.unlockedForLevel(profile.level, permanentlyUnlocked)
+            if (earnedIds != permanentlyUnlocked) {
+                userPreferencesManager.addUnlockedFeatures(earnedIds)
+            }
+            if (profile.level > previousLevel) {
+                val newUnlocks = LevelUnlockCatalog.newlyUnlockedBetween(previousLevel, profile.level, permanentlyUnlocked)
+                val highlight = newUnlocks.firstOrNull()
+                if (studyNotificationTracker?.markEventIfNotSent("level", "LEVEL_UP_${profile.level}", profile.level.toLong()) != false) {
+                    studyNotificationHelper?.showLevelUpNotification(
+                        newLevel = profile.level,
+                        totalXp = profile.totalXp,
+                        unlockedFeatureTitle = highlight?.title,
+                        unlockedFeatureDescription = highlight?.description
+                    )
+                }
+                userPreferencesManager.updateLastStoredLevel(profile.level)
+            }
+        }
+    }
+
+    suspend fun getUpcomingLeadMinutes(): Int =
+        withTimeoutOrNull(250) { userPreferencesManager.notificationPreferencesFlow.first().upcomingReminderMinutes } ?: 10
+
+    suspend fun getPreferredExtensionMinutes(): Int =
+        withTimeoutOrNull(250) { userPreferencesManager.notificationPreferencesFlow.first().defaultExtensionMinutes } ?: 20
+
+    suspend fun isSmartContinuityUnlockedAndEnabled(): Boolean {
+        val prefs = withTimeoutOrNull(250) { userPreferencesManager.notificationPreferencesFlow.first() }
+        if (prefs?.smartFocusContinuityEnabled == false) return false
+        val level = withTimeoutOrNull(250) { userPreferencesManager.lastStoredLevelFlow.first() } ?: 1
+        val permanent = withTimeoutOrNull(250) { userPreferencesManager.unlockedFeaturesFlow.first() } ?: emptySet()
+        return LevelUnlockCatalog.isUnlocked(LevelUnlockCatalog.FEATURE_SMART_FOCUS_CONTINUITY, level, permanent)
+    }
+
+    suspend fun extendStudySession(
+        session: StudySessionEntity,
+        extensionMin: Int,
+        autoAdjustUpcoming: Boolean? = null,
+        clientEventId: String = java.util.UUID.randomUUID().toString()
+    ): ScheduleShiftResult {
+        val prefs = withTimeoutOrNull(250) { userPreferencesManager.notificationPreferencesFlow.first() }
+        val shouldShift = autoAdjustUpcoming ?: (prefs?.autoAdjustScheduleEnabled ?: true)
+        val sameDay = studySessionDao.getSessionsForDate(session.date).first()
+        val shiftPlan = SmartFocusContinuityEngine.computeScheduleShiftPlan(
+            extendedSession = session,
+            extensionMin = extensionMin,
+            sameDaySessions = sameDay
+        )
+
+        val effectiveShifted = if (shouldShift) shiftPlan.shiftedSessions else emptyList()
+        studySessionDao.update(shiftPlan.extendedSession)
+        studyReminderScheduler?.scheduleForSession(shiftPlan.extendedSession)
+
+        for (shifted in effectiveShifted) {
+            val key = StudyReminderScheduler.sessionKeyFor(shifted)
+            studyReminderScheduler?.cancelForKey(key)
+            studyNotificationTracker?.clearForSession(key)
+            studySessionDao.update(shifted)
+            studyReminderScheduler?.scheduleForSession(shifted)
+        }
+
+        if (shouldShift && shiftPlan.conflicts.isNotEmpty()) {
+            shiftPlan.conflicts.forEach { conflict ->
+                val cKey = StudyReminderScheduler.sessionKeyFor(conflict.session)
+                val cSubj = resolveSubjectName(conflict.session.subjectId)
+                studyNotificationHelper?.showScheduleConflictNotification(
+                    sessionKey = cKey,
+                    subjectName = cSubj,
+                    summary = "${conflict.session.title ?: cSubj}: ${conflict.reason}"
+                )
+            }
+        }
+
+        val remoteId = session.remoteId
+        if (!remoteId.isNullOrBlank()) {
+            try {
+                val res = apiService.extendStudySession(
+                    remoteId,
+                    ExtendStudySessionRequest(
+                        extensionMin = extensionMin,
+                        autoAdjustUpcoming = shouldShift,
+                        clientEventId = clientEventId
+                    )
+                )
+                val syncedExtended = dtoToEntity(res.session, localId = shiftPlan.extendedSession.localId, fallbackSource = session.source)
+                studySessionDao.update(syncedExtended)
+                studyReminderScheduler?.scheduleForSession(syncedExtended)
+                for (shiftedDto in res.shiftedSessions) {
+                    val localMatch = studySessionDao.getSessionByRemoteId(shiftedDto._id)
+                    val syncedShift = dtoToEntity(shiftedDto, localId = localMatch?.localId ?: 0L, fallbackSource = localMatch?.source ?: "manual")
+                    studySessionDao.update(syncedShift)
+                    studyReminderScheduler?.scheduleForSession(syncedShift)
+                }
+            } catch (_: Exception) {
+                pendingSyncEnqueuer?.enqueue(
+                    SyncOpType.EXTEND_STUDY_SESSION,
+                    resourceId = remoteId,
+                    payload = ExtendStudySessionSyncPayload(
+                        remoteId = remoteId,
+                        localId = shiftPlan.extendedSession.localId,
+                        extensionMin = extensionMin,
+                        autoAdjustUpcoming = shouldShift,
+                        clientEventId = clientEventId
+                    )
+                )
+            }
+        } else {
+            pendingSyncEnqueuer?.enqueue(
+                SyncOpType.EXTEND_STUDY_SESSION,
+                resourceId = shiftPlan.extendedSession.localId.toString(),
+                payload = ExtendStudySessionSyncPayload(
+                    localId = shiftPlan.extendedSession.localId,
+                    extensionMin = extensionMin,
+                    autoAdjustUpcoming = shouldShift,
+                    clientEventId = clientEventId
+                )
+            )
+        }
+
+        return shiftPlan.copy(shiftedSessions = effectiveShifted)
     }
 
     suspend fun missStudySession(
@@ -562,6 +677,9 @@ class StudyRepository @Inject constructor(
         val newEndMs = newStartMs + nextDuration * 60_000L
 
         val updated = session.copy(
+            originalDate = session.originalDate ?: session.date,
+            originalStartMin = session.originalStartMin ?: session.startMin,
+            originalDurationMin = session.originalDurationMin ?: session.durationMin,
             date = newDate.take(10),
             startMin = newStartMin,
             durationMin = nextDuration,
@@ -577,6 +695,7 @@ class StudyRepository @Inject constructor(
             xpAwarded = false,
             potentialXp = computePotentialXp(nextDuration, 0),
             requiresAttention = false,
+            adjustmentReason = "MANUAL_RESCHEDULE",
             rescheduledCount = session.rescheduledCount + 1,
             isSynced = false
         )
@@ -720,7 +839,6 @@ class StudyRepository @Inject constructor(
                 taskDao.insert(t.copy(localId = t.localId, remoteId = res._id, subjectId = resolvedSubjectId, isSynced = true))
             }
         }
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
     }
 
     suspend fun generateAiPreview(
@@ -817,7 +935,6 @@ class StudyRepository @Inject constructor(
                 throw err
             }
         }
-<<<<<<< HEAD
     }
 
     private suspend fun insertPendingRequestsLocally(sessions: List<SessionRequest>) {
@@ -831,42 +948,6 @@ class StudyRepository @Inject constructor(
                     startMin = req.startMin,
                     durationMin = req.durationMin,
                     goal = req.goal,
-                    source = "ai",
-                    done = req.done ?: false,
-                    isSynced = false
-                )
-            )
-        }
-    }
-
-    private suspend fun insertAcceptedSessionsLocally(sessions: List<StudySessionDto>) {
-        sessions.forEach { dto ->
-            val existing = studySessionDao.getSessionByRemoteId(dto._id)
-            studySessionDao.insert(
-                StudySessionEntity(
-                    localId = existing?.localId ?: 0L,
-                    remoteId = dto._id,
-                    subjectId = dto.subjectId ?: "",
-                    taskId = dto.taskId,
-                    date = dto.date,
-                    startMin = dto.startMin ?: 0,
-                    durationMin = dto.durationMin,
-                    goal = dto.goal,
-=======
-    }
-
-    private suspend fun insertPendingRequestsLocally(sessions: List<SessionRequest>) {
-        sessions.forEach { req ->
-            studySessionDao.insert(
-                StudySessionEntity(
-                    remoteId = null,
-                    subjectId = req.subjectId,
-                    taskId = req.taskId,
-                    date = req.date,
-                    startMin = req.startMin,
-                    durationMin = req.durationMin,
-                    goal = req.goal,
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
                     source = "ai",
                     done = req.done ?: false,
                     isSynced = false
@@ -1017,28 +1098,6 @@ class StudyRepository @Inject constructor(
         }
 
         val remoteSessions = apiService.getSchedules().sessions
-<<<<<<< HEAD
-        for (rs in remoteSessions) {
-            val existing = studySessionDao.getSessionByRemoteId(rs._id)
-            if (existing == null || existing.isSynced) {
-                studySessionDao.insert(
-                    StudySessionEntity(
-                        localId = existing?.localId ?: 0L,
-                        remoteId = rs._id,
-                        subjectId = rs.subjectId ?: "",
-                        taskId = rs.taskId,
-                        date = rs.date,
-                        startMin = rs.startMin ?: 0,
-                        durationMin = rs.durationMin,
-                        goal = rs.goal,
-                        source = if (rs.planId != null) "ai" else (existing?.source ?: "manual"),
-                        done = rs.done ?: rs.completed ?: false,
-                        isSynced = true
-                    )
-                )
-            }
-        }
-=======
         val syncedSessions = mutableListOf<StudySessionEntity>()
         for (rs in remoteSessions) {
             val existing = studySessionDao.getSessionByRemoteId(rs._id)
@@ -1089,6 +1148,12 @@ class StudyRepository @Inject constructor(
             requiresAttention = dto.requiresAttention,
             rescheduledCount = dto.rescheduledCount,
             focusSessionId = dto.focusSessionId,
+            originalDate = dto.originalDate,
+            originalStartMin = dto.originalStartMin,
+            originalDurationMin = dto.originalDurationMin,
+            extensionMinutes = dto.extensionMinutes,
+            extensionCount = dto.extensionCount,
+            adjustmentReason = dto.adjustmentReason,
             isSynced = true
         )
     }
@@ -1111,6 +1176,5 @@ class StudyRepository @Inject constructor(
                 .coerceIn(0, safeIntervals)
             return ((baseXp.toDouble() * (safeIntervals - lateIntervals)) / safeIntervals.toDouble()).roundToInt()
         }
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
     }
 }

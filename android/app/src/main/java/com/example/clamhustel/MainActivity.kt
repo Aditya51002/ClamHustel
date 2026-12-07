@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
     private val startupViewModel: StartupViewModel by viewModels()
     private var notificationNonce = 0
     private val studyNotificationRequest = mutableStateOf<Triple<String, String, Int>?>(null)
+    private val focusNotificationRequest = mutableStateOf<Pair<String, Int>?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -82,7 +83,8 @@ class MainActivity : ComponentActivity() {
                         connectivityMonitor = connectivityMonitor,
                         tokenManager = tokenManager,
                         startDestination = startupViewModel.startDestination,
-                        initialStudyNotification = studyNotificationRequest.value
+                        initialStudyNotification = studyNotificationRequest.value,
+                        initialFocusNotification = focusNotificationRequest.value
                     )
                 }
             }
@@ -96,6 +98,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleStudyNotificationIntent(intent: Intent?) {
+        val focusAction = intent?.getStringExtra(StudyReminderConfig.MAIN_EXTRA_FOCUS_ACTION)
+            ?.takeIf { it.isNotBlank() }
+        if (focusAction != null) {
+            notificationNonce += 1
+            focusNotificationRequest.value = focusAction to notificationNonce
+            return
+        }
         val sessionKey = intent?.getStringExtra(StudyReminderConfig.MAIN_EXTRA_SESSION_KEY)
             ?.takeIf { it.isNotBlank() } ?: return
         val action = intent.getStringExtra(StudyReminderConfig.MAIN_EXTRA_STUDY_ACTION) ?: "open"

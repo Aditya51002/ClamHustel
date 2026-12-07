@@ -36,8 +36,11 @@ import com.example.clamhustel.core.designsystem.glass.PrimaryButton
 import com.example.clamhustel.core.designsystem.glass.ProgressBar
 import com.example.clamhustel.core.designsystem.glass.SectionHeader
 import com.example.clamhustel.core.designsystem.glass.glassSurface
+import com.example.clamhustel.core.gamification.LevelUnlockCatalog
+import com.example.clamhustel.core.network.AchievementDto
 import com.example.clamhustel.core.network.ChallengeDto
 import com.example.clamhustel.core.network.FocusStatsDto
+import com.example.clamhustel.core.network.GamificationProfileDto
 import com.example.clamhustel.core.network.ProgressOverviewDto
 import com.example.clamhustel.core.network.StreakDto
 import com.example.clamhustel.feature.progress.ui.DailyChartBar
@@ -621,5 +624,63 @@ private fun BentoMetricBox(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+@Composable
+fun LevelUnlocksCard(
+    currentLevel: Int,
+    unlockedIds: Set<String> = emptySet(),
+    modifier: Modifier = Modifier
+) {
+    FocalCard(modifier = modifier.testTag("progress_level_unlocks_card")) {
+        Text(
+            text = "Level Feature Unlocks",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = Glass.colors.textPrimary
+        )
+        Spacer(Modifier.height(GlassSpacing.ItemGap))
+        Column(verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)) {
+            LevelUnlockCatalog.all.forEach { reward ->
+                val isUnlocked = LevelUnlockCatalog.isUnlocked(reward.id, currentLevel, unlockedIds)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glassSurface(
+                            if (isUnlocked) GlassLevel.Raised else GlassLevel.Quiet,
+                            GlassShapes.Button
+                        )
+                        .padding(GlassSpacing.Space10),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = reward.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isUnlocked) Glass.colors.textPrimary else Glass.colors.textSecondary
+                        )
+                        Text(
+                            text = reward.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Glass.colors.textSecondary
+                        )
+                    }
+                    Surface(
+                        color = if (isUnlocked) Glass.tokens.drawerSelectedContainer else Glass.colors.surfaceQuiet,
+                        shape = GlassShapes.Pill
+                    ) {
+                        Text(
+                            text = if (isUnlocked) "Lv ${reward.level} · Unlocked" else "Locks until Lv ${reward.level}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isUnlocked) Glass.colors.accentAlt else Glass.colors.textTertiary,
+                            modifier = Modifier.padding(horizontal = GlassSpacing.Space8, vertical = GlassSpacing.Space2)
+                        )
+                    }
+                }
+            }
+        }
     }
 }

@@ -83,6 +83,12 @@ data class StudySessionDto(
     val requiresAttention: Boolean = false,
     val rescheduledCount: Int = 0,
     val focusSessionId: String? = null,
+    val originalDate: String? = null,
+    val originalStartMin: Int? = null,
+    val originalDurationMin: Int? = null,
+    val extensionMinutes: Int = 0,
+    val extensionCount: Int = 0,
+    val adjustmentReason: String? = null,
     val done: Boolean? = null,
     val completed: Boolean? = null
 )
@@ -214,6 +220,31 @@ data class RescheduleStudySessionRequest(
 
 @Serializable
 data class StudySessionActionResponse(val session: StudySessionDto)
+
+@Serializable
+data class ExtendStudySessionRequest(
+    val extensionMin: Int,
+    val autoAdjustUpcoming: Boolean = true,
+    val clientEventId: String? = null
+)
+
+@Serializable
+data class ScheduleConflictDto(
+    val sessionId: String = "",
+    val title: String = "",
+    val currentStartMin: Int = 0,
+    val desiredStartMin: Int = 0,
+    val desiredEndMin: Int = 0,
+    val reason: String = ""
+)
+
+@Serializable
+data class ExtendStudySessionResponse(
+    val session: StudySessionDto,
+    val shiftedSessions: List<StudySessionDto> = emptyList(),
+    val conflicts: List<ScheduleConflictDto> = emptyList(),
+    val duplicate: Boolean = false
+)
 
 @Serializable
 data class CompleteStudySessionResponse(
@@ -530,6 +561,21 @@ data class XpHistoryResponse(
 )
 
 @Serializable
+data class FeatureUnlockDto(
+    val id: String,
+    val level: Int,
+    val title: String,
+    val description: String = "",
+    val unlocked: Boolean = false
+)
+
+@Serializable
+data class FeatureUnlocksResponse(
+    val level: Int = 1,
+    val unlocks: List<FeatureUnlockDto> = emptyList()
+)
+
+@Serializable
 data class GamificationProfileDto(
     val level: Int = 1,
     val totalXp: Int = 0,
@@ -543,7 +589,9 @@ data class GamificationProfileDto(
     val completedQuestsCount: Int = 0,
     val unlockedAchievementsCount: Int = 0,
     val totalAchievementsCount: Int = 0,
-    val recentAchievements: List<AchievementDto> = emptyList()
+    val recentAchievements: List<AchievementDto> = emptyList(),
+    val featureUnlocks: List<FeatureUnlockDto> = emptyList(),
+    val unlockedFeatureIds: List<String> = emptyList()
 )
 
 @Serializable
@@ -660,6 +708,12 @@ interface MainApiService {
     @POST("api/v1/schedules/accept")
     suspend fun acceptSchedule(@Body request: AcceptScheduleRequest): SessionsResponse
 
+    @POST("api/v1/schedules/{id}/extend")
+    suspend fun extendStudySession(
+        @Path("id") id: String,
+        @Body request: ExtendStudySessionRequest
+    ): ExtendStudySessionResponse
+
     @GET("api/v1/schedules/plans")
     suspend fun getStudyPlans(): StudyPlansResponse
 
@@ -728,4 +782,7 @@ interface MainApiService {
 
     @GET("api/v1/gamification/quests")
     suspend fun getQuests(): QuestsResponse
+
+    @GET("api/v1/gamification/unlocks")
+    suspend fun getFeatureUnlocks(): FeatureUnlocksResponse
 }

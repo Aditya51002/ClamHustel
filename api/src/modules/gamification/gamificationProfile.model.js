@@ -8,6 +8,7 @@ const gamificationProfileSchema = new mongoose.Schema({
   wellbeingXp: { type: Number, default: 0, min: 0 },
   level: { type: Number, default: 1, min: 1 },
   activityCounts: { type: mongoose.Schema.Types.Mixed, default: {} },
+  unlockedFeatureIds: { type: [String], default: [] },
   updatedAt: { type: Date, default: Date.now }
 });
 

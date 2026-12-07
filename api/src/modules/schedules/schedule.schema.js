@@ -127,6 +127,17 @@ exports.rescheduleSessionSchema = z.object({
   })
 });
 
+exports.extendSessionSchema = z.object({
+  params: z.object({
+    id: objectIdSchema
+  }),
+  body: z.object({
+    extensionMin: z.number().int().min(1).max(120),
+    autoAdjustUpcoming: z.boolean().optional(),
+    clientEventId: z.string().trim().min(1).max(120).optional()
+  })
+});
+
 exports.accountabilitySummarySchema = z.object({
   query: z.object({
     date: z.string().regex(isoDateRegex, 'Date must be YYYY-MM-DD').optional()

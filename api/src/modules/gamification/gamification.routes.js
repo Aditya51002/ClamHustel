@@ -11,5 +11,6 @@ router.get('/history', asyncHandler(controller.getHistory));
 router.get('/achievements', asyncHandler(controller.getAchievements));
 router.get('/quests', asyncHandler(controller.getQuests));
 router.get('/streaks', asyncHandler(controller.getStreaks));
+router.get('/unlocks', asyncHandler(controller.getUnlocks));
 
 module.exports = router;

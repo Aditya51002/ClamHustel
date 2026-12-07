@@ -81,7 +81,8 @@ fun AppNavHost(
     connectivityMonitor: ConnectivityMonitor,
     tokenManager: TokenManager,
     startDestination: String,
-    initialStudyNotification: Triple<String, String, Int>? = null
+    initialStudyNotification: Triple<String, String, Int>? = null,
+    initialFocusNotification: Pair<String, Int>? = null
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val isConnected by connectivityMonitor.isConnected.collectAsState(initial = true)
@@ -181,6 +182,7 @@ fun AppNavHost(
                 var routeNonce by remember { mutableIntStateOf(0) }
                 var studyRouteRequest by remember { mutableStateOf<Pair<String, Int>?>(null) }
                 var studySessionActionRequest by remember { mutableStateOf<Triple<String, String, Int>?>(null) }
+                var focusNotificationActionRequest by remember { mutableStateOf<Pair<String, Int>?>(null) }
                 var wellnessRouteRequest by remember { mutableStateOf<Pair<String, Int>?>(null) }
                 var pendingFocusLaunch by remember { mutableStateOf<PlannedFocusLaunch?>(null) }
                 val selectedIndex = bottomNavItems.indexOfFirst { it.route == mainRoute }
@@ -234,8 +236,22 @@ fun AppNavHost(
 
                 LaunchedEffect(initialStudyNotification?.third) {
                     val notificationAction = initialStudyNotification ?: return@LaunchedEffect
-                    studySessionActionRequest = notificationAction
-                    openPlannerRoute("plan")
+                    if (notificationAction.second == "open_progress") {
+                        mainNavController.navigate(AppRoutes.Progress) { launchSingleTop = true }
+                    } else {
+                        studySessionActionRequest = notificationAction
+                        openPlannerRoute("plan")
+                    }
+                }
+
+                LaunchedEffect(initialFocusNotification?.second) {
+                    val focusNotif = initialFocusNotification ?: return@LaunchedEffect
+                    if (focusNotif.first == "open_planner") {
+                        openPlannerRoute("plan")
+                    } else {
+                        focusNotificationActionRequest = focusNotif
+                        navigateTopLevel(Screen.Focus.route)
+                    }
                 }
 
                 fun openWellnessRoute(route: String) {
@@ -374,7 +390,9 @@ fun AppNavHost(
                                     FocusScreen(
                                         onNestedRouteChanged = { nestedRoute = it },
                                         onNavigateToMood = { openWellnessRoute(AppRoutes.WellnessMood) },
-                                        plannedFocusLaunch = pendingFocusLaunch
+                                        onNavigateToPlanner = { openPlannerRoute(AppRoutes.PlannerPlan) },
+                                        plannedFocusLaunch = pendingFocusLaunch,
+                                        focusNotificationAction = focusNotificationActionRequest
                                     )
                                 }
                                 composable(Screen.Wellness.route) {

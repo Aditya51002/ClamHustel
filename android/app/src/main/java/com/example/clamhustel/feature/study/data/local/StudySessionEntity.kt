@@ -39,5 +39,11 @@ data class StudySessionEntity(
     val requiresAttention: Boolean = false,
     val rescheduledCount: Int = 0,
     val focusSessionId: String? = null,
+    val originalDate: String? = null,
+    val originalStartMin: Int? = null,
+    val originalDurationMin: Int? = null,
+    val extensionMinutes: Int = 0,
+    val extensionCount: Int = 0,
+    val adjustmentReason: String? = null,
     val isSynced: Boolean = false
 )

@@ -30,6 +30,28 @@ const studySessionSchema = new mongoose.Schema({
   rescheduledCount: { type: Number, default: 0, min: 0 },
   lastRescheduledAt: { type: Date, default: null },
   focusSessionId: { type: mongoose.Schema.Types.ObjectId, ref: 'FocusSession', default: null },
+  originalDate: { type: String, default: null },
+  originalStartMin: { type: Number, default: null },
+  originalDurationMin: { type: Number, default: null },
+  originalScheduledStartAt: { type: Date, default: null },
+  originalScheduledEndAt: { type: Date, default: null },
+  extensionMinutes: { type: Number, default: 0, min: 0 },
+  extensionCount: { type: Number, default: 0, min: 0 },
+  adjustmentReason: { type: String, default: null },
+  lastExtensionEventId: { type: String, default: null },
+  adjustmentHistory: {
+    type: [{
+      previousDate: String,
+      previousStartMin: Number,
+      previousDurationMin: Number,
+      newDate: String,
+      newStartMin: Number,
+      newDurationMin: Number,
+      reason: String,
+      adjustedAt: Date
+    }],
+    default: []
+  },
   done: { type: Boolean, default: false }
 }, { timestamps: true });
 

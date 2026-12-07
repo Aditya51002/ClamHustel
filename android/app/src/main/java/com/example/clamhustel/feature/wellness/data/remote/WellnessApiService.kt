@@ -29,6 +29,22 @@ data class JournalRequest(val title: String? = null, val body: String, val mood:
 data class JournalResponse(val _id: String, val title: String?, val body: String, val mood: String?, val sentiment: Double?, val themes: List<String>?, val crisis: Boolean, val createdAt: String)
 
 @Serializable
+data class CompleteExerciseRequest(
+    val type: String,
+    val pattern: String? = null,
+    val cyclesCompleted: Int = 0,
+    val durationSec: Int = 0,
+    val completed: Boolean,
+    val clientEventId: String? = null
+)
+
+@Serializable
+data class CompleteExerciseResponse(
+    val xpAwarded: Int = 0,
+    val duplicate: Boolean = false
+)
+
+@Serializable
 data class LearningProfileDto(val peakFocusPeriod: String? = null, val preferredSessionMin: Int? = null, val preferredBreakMin: Int? = null, val weeklyStudyHoursTarget: Int? = null, val hardestSubjectIds: List<String>? = null)
 
 interface WellnessApiService {
@@ -61,4 +77,7 @@ interface WellnessApiService {
 
     @GET("api/v1/support/nearby")
     suspend fun getNearbySupport(@Query("lat") lat: Double, @Query("lng") lng: Double, @Query("radiusM") radiusM: Int = 5000): List<NearbySupportDto>
+
+    @POST("api/v1/wellness/exercises/complete")
+    suspend fun completeExercise(@Body request: CompleteExerciseRequest): CompleteExerciseResponse
 }

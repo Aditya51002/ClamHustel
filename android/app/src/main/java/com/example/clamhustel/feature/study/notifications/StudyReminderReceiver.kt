@@ -9,7 +9,9 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import javax.inject.Inject
 
@@ -40,6 +42,12 @@ class StudyReminderReceiver : BroadcastReceiver() {
                     StudyReminderConfig.ACTION_START_SESSION -> {
                         val session = studyRepository.getSessionByKey(localId, remoteId) ?: return@launch
                         studyRepository.startStudySession(session)
+                        notificationHelper.cancelRemindersForSession(StudyReminderScheduler.sessionKeyFor(session))
+                    }
+                    StudyReminderConfig.ACTION_CONTINUE_STUDYING -> {
+                        val session = studyRepository.getSessionByKey(localId, remoteId) ?: return@launch
+                        val extMin = studyRepository.getPreferredExtensionMinutes()
+                        studyRepository.extendStudySession(session, extMin, autoAdjustUpcoming = true)
                         notificationHelper.cancelRemindersForSession(StudyReminderScheduler.sessionKeyFor(session))
                     }
                     StudyReminderConfig.ACTION_COMPLETE_SESSION -> {
@@ -96,11 +104,14 @@ class StudyReminderReceiver : BroadcastReceiver() {
         when (type) {
             StudyReminderType.REMINDER_10_MIN -> {
                 if (session.status != StudySessionStatus.SCHEDULED) return
+                val leadMinutes = studyRepository.getUpcomingLeadMinutes()
                 notificationHelper.showUpcomingNotification(
                     sessionKey = sessionKey,
                     subjectName = subjectName,
                     sessionTitle = sessionTitle,
-                    timeLabel = formatRange(session.startMin, session.durationMin)
+                    timeLabel = formatRange(session.startMin, session.durationMin),
+                    leadMinutes = leadMinutes,
+                    durationMin = session.durationMin
                 )
             }
             StudyReminderType.REMINDER_START -> {

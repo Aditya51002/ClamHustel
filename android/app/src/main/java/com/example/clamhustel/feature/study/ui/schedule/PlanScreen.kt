@@ -121,7 +121,11 @@ fun PlanScreen(
 
     LaunchedEffect(requestedSessionAction?.third) {
         val actionData = requestedSessionAction ?: return@LaunchedEffect
-        viewModel.openSessionFromNotification(actionData.first, actionData.second)
+        viewModel.openSessionFromNotification(
+            sessionKey = actionData.first,
+            action = actionData.second,
+            onLaunchFocus = onStartFocusForSession
+        )
     }
 
     LaunchedEffect(uiState.statusMessage) {

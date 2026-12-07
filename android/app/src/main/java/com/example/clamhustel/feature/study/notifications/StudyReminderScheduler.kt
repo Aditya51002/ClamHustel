@@ -10,10 +10,14 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.example.clamhustel.core.datastore.UserPreferencesManager
 import com.example.clamhustel.feature.focus.domain.PermissionHelper
 import com.example.clamhustel.feature.study.data.local.StudySessionEntity
 import com.example.clamhustel.feature.study.data.local.StudySessionStatus
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -33,7 +37,8 @@ data class ScheduledReminderTrigger(
 class StudyReminderScheduler @Inject constructor(
     @ApplicationContext private val context: Context,
     private val tracker: StudyNotificationTracker,
-    private val notificationHelper: StudyNotificationHelper
+    private val notificationHelper: StudyNotificationHelper,
+    private val userPreferencesManager: UserPreferencesManager? = null
 ) {
     private val alarmManager: AlarmManager?
         get() = context.getSystemService(AlarmManager::class.java)
@@ -45,7 +50,12 @@ class StudyReminderScheduler @Inject constructor(
             return
         }
 
-        val triggers = computeReminderSchedulePlan(session, nowMs)
+        val leadMinutes = runCatching {
+            runBlocking {
+                withTimeoutOrNull(250) { userPreferencesManager?.notificationPreferencesFlow?.first()?.upcomingReminderMinutes }
+            }
+        }.getOrNull()?.toLong() ?: StudyReminderConfig.LEAD_REMINDER_MINUTES
+        val triggers = computeReminderSchedulePlan(session, nowMs, leadReminderMinutes = leadMinutes)
         val activeTypes = triggers.map { it.type }.toSet()
 
         // Cancel reminder types that no longer apply (e.g. start/10-min reminders when IN_PROGRESS)
@@ -194,7 +204,8 @@ class StudyReminderScheduler @Inject constructor(
         fun computeReminderSchedulePlan(
             session: StudySessionEntity,
             nowMs: Long,
-            missGraceMinutes: Long = StudyReminderConfig.MISS_GRACE_MINUTES
+            missGraceMinutes: Long = StudyReminderConfig.MISS_GRACE_MINUTES,
+            leadReminderMinutes: Long = StudyReminderConfig.LEAD_REMINDER_MINUTES
         ): List<ScheduledReminderTrigger> {
             if (session.done || session.status in setOf(
                     StudySessionStatus.COMPLETED,
@@ -206,7 +217,7 @@ class StudyReminderScheduler @Inject constructor(
             }
 
             val (startMs, endMs) = resolveStartEndMillis(session)
-            val leadMs = StudyReminderConfig.LEAD_REMINDER_MINUTES * 60_000L
+            val leadMs = leadReminderMinutes.coerceAtLeast(1L) * 60_000L
             val graceMs = missGraceMinutes.coerceAtLeast(0L) * 60_000L
             val list = mutableListOf<ScheduledReminderTrigger>()
 

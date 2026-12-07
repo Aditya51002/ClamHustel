@@ -108,7 +108,9 @@ data class PlannedFocusLaunch(
 fun FocusScreen(
     onNestedRouteChanged: (String?) -> Unit = {},
     onNavigateToMood: () -> Unit = {},
+    onNavigateToPlanner: () -> Unit = {},
     plannedFocusLaunch: PlannedFocusLaunch? = null,
+    focusNotificationAction: Pair<String, Int>? = null,
     viewModel: FocusViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -125,6 +127,11 @@ fun FocusScreen(
             taskName = launch.taskName,
             durationMin = launch.durationMin
         )
+    }
+
+    LaunchedEffect(focusNotificationAction?.second) {
+        val notif = focusNotificationAction ?: return@LaunchedEffect
+        viewModel.applyNotificationFocusAction(notif.first, context)
     }
 
     // Recheck permissions immediately when returning from Android Settings
@@ -548,6 +555,53 @@ fun FocusScreen(
             },
             onDismiss = { viewModel.openAppPicker(false) },
             context = context
+        )
+    }
+
+    if (uiState.showContinuityPrompt) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissContinuityPrompt() },
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            title = { Text(stringResource(R.string.focus_continuity_prompt_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)) {
+                    Text(stringResource(R.string.focus_continuity_prompt_body))
+                    if (!uiState.continuityConflictNotice.isNullOrBlank()) {
+                        Text(
+                            text = uiState.continuityConflictNotice.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Glass.colors.accentAlt
+                        )
+                    }
+                    PrimaryButton(
+                        text = stringResource(R.string.focus_continuity_continue, uiState.preferredExtensionMin),
+                        onClick = { viewModel.continuePlannedSessionStudying(context) }
+                    )
+                    OutlinedButton(
+                        onClick = { viewModel.finishPlannedSession() },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = GlassSpacing.ControlTarget)
+                    ) {
+                        Text(stringResource(R.string.focus_continuity_finish))
+                    }
+                    OutlinedButton(
+                        onClick = { viewModel.takeBreakAfterPlannedFocus(context) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = GlassSpacing.ControlTarget)
+                    ) {
+                        Text(stringResource(R.string.focus_continuity_break))
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = {
+                    viewModel.dismissContinuityPrompt()
+                    onNavigateToPlanner()
+                }) {
+                    Text(stringResource(R.string.focus_continuity_reschedule))
+                }
+            }
         )
     }
 }

@@ -190,9 +190,27 @@
   - Python AI (`PYTHONPATH=. ./venv/bin/pytest` in `ai/`): **12 passed**.
   - Not run in this environment: `mongodb-memory-server` DB integration tests (host lacks `libcrypto.so.1.1`/`libssl.so.1.1`) and runtime `:app:connectedDebugAndroidTest` / device visual inspection (no emulator/device attached).
 
+## Notification System & Smart Focus Continuity Overhaul (main)
+- **Conflict Resolution & Baseline Repair (`android/`):** Resolved pre-existing Git conflict markers across `ClamHustleDatabase.kt`, `DatabaseModule.kt`, `OfflineSyncCoordinator.kt`, `PendingSyncOutbox.kt`, `FocusRepository.kt`, `ClamHustleAccessibilityService.kt`, `FocusForegroundService.kt`, `FocusViewModel.kt`, `HomeViewModel.kt`, and `StudyRepository.kt`.
+- **Notification Channels, Audio & Preferences (`android/`):**
+  - Added bundled notification chimes in `res/raw/` (`focus_complete_chime.wav`, `study_reminder_tone.wav`, `progress_reward_chime.wav`) and `AppNotificationChannels` (`focus_timer_silent_v2`, `focus_completion_v2`, `study_reminders_v2`, `progress_updates_v2`, `general_reminders_v2`).
+  - Extended `UserPreferencesManager` + `ProfileScreen`/`ProfileViewModel` with sound/vibration toggles, upcoming reminder lead timing (5–30 min), Smart Continuity toggle, auto-adjust schedule toggle, default extension duration (+15..+30 min), and system notification channel settings link.
+- **Focus & Study Notification Lifecycles (`android/`):**
+  - `FocusForegroundService` keeps `focus_timer_silent_v2` quiet during active sessions and posts a separate `focus_completion_v2` notification with Start Another / Take Break / Study Planner actions only on natural completion (never on manual cancel/early end).
+  - Updated `StudyNotificationHelper`, `StudyNotificationTracker` (`@Synchronized` dedup), `StudyReminderScheduler`, `StudyReminderReceiver`, `StudySessionReconcileWorker`, `MainActivity`, `AppNavHost`, and `PlanViewModel` for configurable lead reminders, Start-to-Smart-Focus launch, 4-action end check-in, conflict notifications, and authoritative XP completion notifications.
+- **Smart Focus Continuity, Adaptive Schedule & Backend Sync (`api/` & `android/`):**
+  - Added `SmartFocusContinuityEngine` (remaining-window Focus & Pomodoro adaptation without mutating global defaults; availability/day-bound upcoming session shifting preserving durations & original schedule) and Room `v3 -> v4` (`MIGRATION_3_4`).
+  - Added `POST /api/v1/schedules/:id/extend` (`studySession.model.js`, `schedule.schema.js`, `schedule.controller.js`, `schedule.routes.js`, `schedule.service.js`) with `clientEventId` idempotency, `adjustmentHistory`, original schedule preservation, availability checks, and offline sync via `SyncOpType.EXTEND_STUDY_SESSION`.
+  - Added 4-option post-timer Continuity Prompt (`Continue Studying`, `Finish Session`, `Take a Break`, `Reschedule Remaining`) in `FocusViewModel` & `FocusScreen`.
+- **Level-Based Feature Unlocks (`api/` & `android/`):** Added `featureUnlocks` (Levels 3–30, Level 10 `smart_focus_continuity`) to `gamification.json`/`gamificationConfig.js`/`gamification.service.js`/`GET /api/v1/gamification/unlocks`, `LevelUnlockCatalog.kt`, permanent unlock storage in DataStore/`GamificationProfile`, `LevelUnlocksCard` in `ProgressScreen`, and `progress_updates_v2` level-up notifications.
+- **Verified Tests:**
+  - Node.js Jest unit suites (`api/`): **7 suites, 47 tests passed (0 failed, 0 skipped)** including `smartContinuityAndUnlocks.unit.test.js`.
+  - Android unit tests (`./gradlew :app:testDebugUnitTest`): **22 suites, 103 tests passed (0 failed, 0 skipped)**; `:app:compileDebugAndroidTestKotlin`, `:app:assembleDebug`, and `:app:lintDebug` passed.
+  - Python AI (`PYTHONPATH=. ./venv/bin/pytest` in `ai/`): **12 passed**.
+
 ## Open TODOs
 - Run Node.js `mongodb-memory-server` / MongoDB integration tests on an environment with MongoDB / OpenSSL 1.1 compat libraries.
-- Run Android instrumentation tests (`./gradlew :app:connectedDebugAndroidTest`) and visually verify light/dark theme contrast, animations, and edge-to-edge refraction on an Android device/emulator.
+- Run Android instrumentation tests (`./gradlew :app:connectedDebugAndroidTest`) and verify live sound/vibration channels, DND interaction, Focus blocking, and exact/inexact alarms on a physical device or emulator.
 
 ## Next Part
 - Await next requested task.

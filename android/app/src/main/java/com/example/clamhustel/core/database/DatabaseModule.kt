@@ -34,8 +34,6 @@ object DatabaseModule {
         }
     }
 
-<<<<<<< HEAD
-=======
     val MIGRATION_2_3 = object : Migration(2, 3) {
         override fun migrate(db: SupportSQLiteDatabase) {
             db.execSQL("ALTER TABLE `study_sessions` ADD COLUMN `title` TEXT")
@@ -61,7 +59,17 @@ object DatabaseModule {
         }
     }
 
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
+    val MIGRATION_3_4 = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `study_sessions` ADD COLUMN `originalDate` TEXT")
+            db.execSQL("ALTER TABLE `study_sessions` ADD COLUMN `originalStartMin` INTEGER")
+            db.execSQL("ALTER TABLE `study_sessions` ADD COLUMN `originalDurationMin` INTEGER")
+            db.execSQL("ALTER TABLE `study_sessions` ADD COLUMN `extensionMinutes` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE `study_sessions` ADD COLUMN `extensionCount` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE `study_sessions` ADD COLUMN `adjustmentReason` TEXT")
+        }
+    }
+
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): ClamHustleDatabase {
@@ -70,11 +78,7 @@ object DatabaseModule {
             ClamHustleDatabase::class.java,
             "clamhustle.db"
         )
-<<<<<<< HEAD
-            .addMigrations(MIGRATION_1_2)
-=======
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .build()
     }
 
@@ -98,10 +102,7 @@ object DatabaseModule {
 
     @Provides
     fun providePendingSyncOpDao(database: ClamHustleDatabase): PendingSyncOpDao = database.pendingSyncOpDao()
-<<<<<<< HEAD
-=======
 
     @Provides
     fun provideFocusDistractionDao(database: ClamHustleDatabase): FocusDistractionDao = database.focusDistractionDao()
->>>>>>> d8deaea (ui refactor 9 added offline sync support)
 }
