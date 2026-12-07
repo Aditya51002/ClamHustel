@@ -56,16 +56,29 @@ fun QuizResultScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
                     ) {
-                        Text(
-                            "Score: ${result.score}%",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = Glass.colors.textPrimary
-                        )
-                        Text(
-                            "Correct answers: ${result.correctCount} / ${result.total}",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = Glass.colors.textSecondary
-                        )
+                        if (result.attemptId == "offline_pending") {
+                            Text(
+                                "Saved Offline",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = Glass.colors.textPrimary
+                            )
+                            Text(
+                                "${result.total} answers queued — will be graded & synced when connected.",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = Glass.colors.textSecondary
+                            )
+                        } else {
+                            Text(
+                                "Score: ${result.score}%",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = Glass.colors.textPrimary
+                            )
+                            Text(
+                                "Correct answers: ${result.correctCount} / ${result.total}",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = Glass.colors.textSecondary
+                            )
+                        }
                     }
                 }
 

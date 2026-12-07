@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.clamhustel.R
 import com.example.clamhustel.core.network.FocusSessionResponse
 import com.example.clamhustel.core.network.FocusStatsDto
+import com.example.clamhustel.core.offline.FocusOfflineSyncPayload
+import com.example.clamhustel.core.offline.OfflineSyncCoordinator
 import com.example.clamhustel.feature.focus.data.ActiveFocusSessionStore
 import com.example.clamhustel.feature.focus.data.FocusRecoveryEvaluator
 import com.example.clamhustel.feature.focus.data.FocusRepository
@@ -68,7 +70,8 @@ class FocusViewModel @Inject constructor(
     private val focusRepository: FocusRepository,
     private val focusSessionManager: FocusSessionManager = FocusSessionManager("normal", 25),
     private val activeFocusSessionStore: ActiveFocusSessionStore? = null,
-    private val studyRepository: StudyRepository? = null
+    private val studyRepository: StudyRepository? = null,
+    private val offlineSyncCoordinator: OfflineSyncCoordinator? = null
 ) : ViewModel() {
 
     private companion object {
@@ -83,7 +86,18 @@ class FocusViewModel @Inject constructor(
         observePreferencesAndSubjects()
         observeAuthoritativeSessionState()
         observeServiceEvents()
+        observeSyncRefresh()
         recoverPersistedSession()
+    }
+
+    private fun observeSyncRefresh() {
+        offlineSyncCoordinator?.let { coordinator ->
+            viewModelScope.launch {
+                coordinator.syncCompletedEvents.collect { summary ->
+                    if (summary.syncedOps > 0) loadStats()
+                }
+            }
+        }
     }
 
     private fun observePreferencesAndSubjects() {
@@ -512,6 +526,7 @@ class FocusViewModel @Inject constructor(
             0
         }
 
+        val distractions = focusSessionManager.consumeRecordedDistractions()
         focusSessionManager.resetToIdle()
         runCatching { context.stopService(Intent(context, FocusForegroundService::class.java)) }
 
@@ -519,16 +534,49 @@ class FocusViewModel @Inject constructor(
             runCatching { activeFocusSessionStore?.clear() }
 
             var resultResponse: FocusSessionResponse? = null
-            var syncFailed = false
+            var syncQueued = false
             val sessionId = state.activeSessionId
+            val startedAtIso = java.time.Instant.ofEpochMilli(
+                currentSession.startedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
+            ).toString()
+
             if (sessionId != null && !sessionId.startsWith("local_") && currentSession.pomodoroPhase == PomodoroPhase.FOCUS) {
+                if (distractions.isNotEmpty()) {
+                    runCatching { focusRepository.submitDistractions(sessionId, distractions) }
+                }
                 runCatching {
                     resultResponse = focusRepository.endSession(sessionId, completed, actualMin)
                 }.onFailure {
-                    syncFailed = true
+                    syncQueued = true
+                    focusRepository.enqueueOfflineSession(
+                        FocusOfflineSyncPayload(
+                            mode = currentSession.mode,
+                            plannedMin = currentSession.plannedMin,
+                            startedAtIso = startedAtIso,
+                            themeId = currentSession.themeId,
+                            subjectId = currentSession.subjectId,
+                            taskName = currentSession.taskName.takeIf { it.isNotBlank() },
+                            completed = completed,
+                            actualMin = actualMin,
+                            distractions = distractions
+                        )
+                    )
                 }
-            } else if (sessionId?.startsWith("local_") == true) {
-                syncFailed = true
+            } else if (sessionId?.startsWith("local_") == true && currentSession.pomodoroPhase == PomodoroPhase.FOCUS) {
+                syncQueued = true
+                focusRepository.enqueueOfflineSession(
+                    FocusOfflineSyncPayload(
+                        mode = currentSession.mode,
+                        plannedMin = currentSession.plannedMin,
+                        startedAtIso = startedAtIso,
+                        themeId = currentSession.themeId,
+                        subjectId = currentSession.subjectId,
+                        taskName = currentSession.taskName.takeIf { it.isNotBlank() },
+                        completed = completed,
+                        actualMin = actualMin,
+                        distractions = distractions
+                    )
+                )
             }
 
             val finalResponse = resultResponse ?: FocusSessionResponse(
@@ -536,7 +584,7 @@ class FocusViewModel @Inject constructor(
                 userId = "local",
                 mode = if (state.isStrict) "strict" else "normal",
                 plannedMin = state.selectedDurationMinutes,
-                startedAt = java.time.Instant.now().toString(),
+                startedAt = startedAtIso,
                 endedAt = java.time.Instant.now().toString(),
                 completed = completed,
                 actualMin = actualMin,
@@ -555,8 +603,8 @@ class FocusViewModel @Inject constructor(
                     lastSessionResult = finalResponse,
                     requiresCooldown = false,
                     isOfflineSession = false,
-                    statusNotice = if (syncFailed) {
-                        "Session ended locally; server sync failed."
+                    statusNotice = if (syncQueued) {
+                        "Session saved offline; XP & stats will sync when online."
                     } else null
                 )
             }

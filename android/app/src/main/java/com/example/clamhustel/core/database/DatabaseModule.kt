@@ -2,6 +2,10 @@ package com.example.clamhustel.core.database
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.example.clamhustel.core.offline.OfflineCacheDao
+import com.example.clamhustel.core.offline.PendingSyncOpDao
 import com.example.clamhustel.feature.wellness.data.local.JournalDao
 import com.example.clamhustel.feature.wellness.data.local.MoodDao
 import com.example.clamhustel.feature.study.data.local.SubjectDao
@@ -18,6 +22,17 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
 
+    val MIGRATION_1_2 = object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `offline_cache` (`cacheKey` TEXT NOT NULL, `payloadJson` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`cacheKey`))"
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `pending_sync_ops` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `opType` TEXT NOT NULL, `resourceId` TEXT, `payloadJson` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `retryCount` INTEGER NOT NULL, `lastError` TEXT)"
+            )
+        }
+    }
+
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): ClamHustleDatabase {
@@ -25,7 +40,9 @@ object DatabaseModule {
             context,
             ClamHustleDatabase::class.java,
             "clamhustle.db"
-        ).build()
+        )
+            .addMigrations(MIGRATION_1_2)
+            .build()
     }
 
     @Provides
@@ -42,4 +59,10 @@ object DatabaseModule {
 
     @Provides
     fun provideStudySessionDao(database: ClamHustleDatabase): StudySessionDao = database.studySessionDao()
+
+    @Provides
+    fun provideOfflineCacheDao(database: ClamHustleDatabase): OfflineCacheDao = database.offlineCacheDao()
+
+    @Provides
+    fun providePendingSyncOpDao(database: ClamHustleDatabase): PendingSyncOpDao = database.pendingSyncOpDao()
 }

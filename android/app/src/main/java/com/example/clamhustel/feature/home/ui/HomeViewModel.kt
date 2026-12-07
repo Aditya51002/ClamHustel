@@ -4,9 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.clamhustel.core.datastore.UserPreferencesManager
 import com.example.clamhustel.core.network.*
+import com.example.clamhustel.core.offline.OfflineCacheManager
+import com.example.clamhustel.core.offline.OfflineSyncCoordinator
+import com.example.clamhustel.feature.study.data.StudyRepository
 import com.example.clamhustel.feature.wellness.data.remote.WellnessApiService
 import com.example.clamhustel.feature.wellness.data.remote.MoodSummaryResponse
 import com.example.clamhustel.feature.wellness.data.remote.InsightsResponse
+import kotlinx.serialization.Serializable
 import java.time.LocalDate
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
@@ -19,6 +23,7 @@ sealed interface SectionState<out T> {
     data class Error(val message: String) : SectionState<Nothing>
 }
 
+@Serializable
 data class ScheduleTasksData(
     val schedules: List<StudySessionDto>,
     val tasks: List<TaskDto>
@@ -28,7 +33,10 @@ data class ScheduleTasksData(
 class HomeViewModel @Inject constructor(
     private val mainApiService: MainApiService,
     private val wellnessApiService: WellnessApiService,
-    private val userPreferencesManager: UserPreferencesManager
+    private val userPreferencesManager: UserPreferencesManager,
+    private val offlineCacheManager: OfflineCacheManager? = null,
+    private val offlineSyncCoordinator: OfflineSyncCoordinator? = null,
+    private val studyRepository: StudyRepository? = null
 ) : ViewModel() {
 
     private val _overviewState = MutableStateFlow<SectionState<ProgressOverviewDto>>(SectionState.Loading)
@@ -54,6 +62,13 @@ class HomeViewModel @Inject constructor(
 
     init {
         loadAllSections()
+        offlineSyncCoordinator?.let { coordinator ->
+            viewModelScope.launch {
+                coordinator.syncCompletedEvents.collect { summary ->
+                    if (summary.syncedOps > 0) loadAllSections()
+                }
+            }
+        }
     }
 
     fun loadAllSections() {
@@ -67,9 +82,13 @@ class HomeViewModel @Inject constructor(
 
     fun loadOverview() {
         viewModelScope.launch {
-            _overviewState.value = SectionState.Loading
+            if (_overviewState.value !is SectionState.Success) {
+                _overviewState.value = SectionState.Loading
+            }
             try {
-                val overview = mainApiService.getProgressOverview()
+                val overview = offlineCacheManager?.fetchWithCache("progress_overview_7") {
+                    mainApiService.getProgressOverview()
+                } ?: mainApiService.getProgressOverview()
                 _overviewState.value = SectionState.Success(overview)
 
                 // Check level up celebration
@@ -86,9 +105,13 @@ class HomeViewModel @Inject constructor(
 
     fun loadDailyGoal() {
         viewModelScope.launch {
-            _dailyGoalState.value = SectionState.Loading
+            if (_dailyGoalState.value !is SectionState.Success) {
+                _dailyGoalState.value = SectionState.Loading
+            }
             try {
-                val goal = mainApiService.getTodayGoal()
+                val goal = offlineCacheManager?.fetchWithCache("daily_goal_today") {
+                    mainApiService.getTodayGoal()
+                } ?: mainApiService.getTodayGoal()
                 _dailyGoalState.value = SectionState.Success(goal)
             } catch (e: Exception) {
                 _dailyGoalState.value = SectionState.Error(e.localizedMessage ?: "Failed to load daily goal")
@@ -98,25 +121,70 @@ class HomeViewModel @Inject constructor(
 
     fun loadScheduleTasks() {
         viewModelScope.launch {
-            _scheduleTasksState.value = SectionState.Loading
+            if (_scheduleTasksState.value !is SectionState.Success) {
+                _scheduleTasksState.value = SectionState.Loading
+            }
+            val today = LocalDate.now().toString()
+            val cacheKey = "home_schedule_tasks_$today"
             try {
-                val today = LocalDate.now().toString()
-                val sched = mainApiService.getSchedules(from = today, to = today)
-                val tasks = mainApiService.getTasks(status = "todo")
-                _scheduleTasksState.value = SectionState.Success(
+                val fresh = run {
+                    val sched = mainApiService.getSchedules(from = today, to = today)
+                    val tasks = mainApiService.getTasks(status = "todo")
                     ScheduleTasksData(schedules = sched.sessions, tasks = tasks.tasks)
-                )
+                }
+                offlineCacheManager?.put(cacheKey, fresh)
+                _scheduleTasksState.value = SectionState.Success(fresh)
             } catch (e: Exception) {
-                _scheduleTasksState.value = SectionState.Error(e.localizedMessage ?: "Failed to load schedule & tasks")
+                val cached = offlineCacheManager?.get<ScheduleTasksData>(cacheKey)
+                val localFallback = if (cached == null && studyRepository != null) {
+                    val localSessions = studyRepository.getSessionsForDate(today).first().map { s ->
+                        StudySessionDto(
+                            _id = s.remoteId ?: "local_${s.localId}",
+                            subjectId = s.subjectId,
+                            taskId = s.taskId,
+                            date = s.date,
+                            startMin = s.startMin,
+                            durationMin = s.durationMin,
+                            goal = s.goal,
+                            done = s.done,
+                            completed = s.done
+                        )
+                    }
+                    val localTasks = studyRepository.tasks.first().filter { it.status == "todo" }.map { t ->
+                        TaskDto(
+                            _id = t.remoteId ?: "local_${t.localId}",
+                            subjectId = t.subjectId,
+                            title = t.title,
+                            status = t.status,
+                            priority = t.priority,
+                            estimatedMin = t.estimatedMin,
+                            dueAt = t.dueAt
+                        )
+                    }
+                    if (localSessions.isNotEmpty() || localTasks.isNotEmpty()) {
+                        ScheduleTasksData(schedules = localSessions, tasks = localTasks)
+                    } else null
+                } else null
+
+                val fallback = cached ?: localFallback
+                if (fallback != null) {
+                    _scheduleTasksState.value = SectionState.Success(fallback)
+                } else {
+                    _scheduleTasksState.value = SectionState.Error(e.localizedMessage ?: "Failed to load schedule & tasks")
+                }
             }
         }
     }
 
     fun loadWellness() {
         viewModelScope.launch {
-            _wellnessState.value = SectionState.Loading
+            if (_wellnessState.value !is SectionState.Success) {
+                _wellnessState.value = SectionState.Loading
+            }
             try {
-                val summary = wellnessApiService.getMoodSummary(7)
+                val summary = offlineCacheManager?.fetchWithCache("mood_summary_7") {
+                    wellnessApiService.getMoodSummary(7)
+                } ?: wellnessApiService.getMoodSummary(7)
                 _wellnessState.value = SectionState.Success(summary)
             } catch (e: Exception) {
                 _wellnessState.value = SectionState.Error(e.localizedMessage ?: "Failed to load wellness prompt")
@@ -126,9 +194,14 @@ class HomeViewModel @Inject constructor(
 
     fun loadInsights() {
         viewModelScope.launch {
-            _insightsState.value = SectionState.Loading
+            if (_insightsState.value !is SectionState.Success) {
+                _insightsState.value = SectionState.Loading
+            }
             try {
-                _insightsState.value = SectionState.Success(wellnessApiService.getInsights(7))
+                val insights = offlineCacheManager?.fetchWithCache("insights_7") {
+                    wellnessApiService.getInsights(7)
+                } ?: wellnessApiService.getInsights(7)
+                _insightsState.value = SectionState.Success(insights)
             } catch (e: Exception) {
                 _insightsState.value = SectionState.Error(e.localizedMessage ?: "Failed to load AI tip")
             }
@@ -138,7 +211,10 @@ class HomeViewModel @Inject constructor(
     fun loadUser() {
         viewModelScope.launch {
             try {
-                _userState.value = SectionState.Success(mainApiService.getMe().user)
+                val user = offlineCacheManager?.fetchWithCache("user_profile") {
+                    mainApiService.getMe().user
+                } ?: mainApiService.getMe().user
+                _userState.value = SectionState.Success(user)
             } catch (e: Exception) {
                 _userState.value = SectionState.Error(e.localizedMessage ?: "Failed to load profile")
             }

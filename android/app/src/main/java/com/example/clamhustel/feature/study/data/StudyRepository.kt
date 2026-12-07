@@ -2,6 +2,12 @@ package com.example.clamhustel.feature.study.data
 
 import com.example.clamhustel.core.datastore.UserPreferencesManager
 import com.example.clamhustel.core.network.*
+import com.example.clamhustel.core.offline.AcceptPlanSyncPayload
+import com.example.clamhustel.core.offline.OfflineCacheManager
+import com.example.clamhustel.core.offline.PendingSyncEnqueuer
+import com.example.clamhustel.core.offline.PendingSyncOpDao
+import com.example.clamhustel.core.offline.SubmitQuizAttemptSyncPayload
+import com.example.clamhustel.core.offline.SyncOpType
 import com.example.clamhustel.feature.study.data.local.*
 import com.example.clamhustel.feature.study.domain.SchedulePreviewValidator
 import kotlinx.coroutines.flow.Flow
@@ -15,7 +21,10 @@ class StudyRepository @Inject constructor(
     private val taskDao: TaskDao,
     private val studySessionDao: StudySessionDao,
     private val apiService: MainApiService,
-    private val userPreferencesManager: UserPreferencesManager
+    private val userPreferencesManager: UserPreferencesManager,
+    private val offlineCacheManager: OfflineCacheManager? = null,
+    private val pendingSyncEnqueuer: PendingSyncEnqueuer? = null,
+    private val pendingSyncOpDao: PendingSyncOpDao? = null
 ) {
     val subjects: Flow<List<SubjectEntity>> = subjectDao.getAllSubjects()
     val tasks: Flow<List<TaskEntity>> = taskDao.getAllTasks()
@@ -47,7 +56,9 @@ class StudyRepository @Inject constructor(
                 isSynced = true
             )
             subjectDao.insert(updated)
-        } catch (_: Exception) {}
+        } catch (_: Exception) {
+            pendingSyncEnqueuer?.scheduleBackgroundSync()
+        }
     }
 
     suspend fun updateSubject(subject: SubjectEntity) {
@@ -61,16 +72,19 @@ class StudyRepository @Inject constructor(
                 val res = apiService.createSubject(SubjectRequest(subject.name, subject.color, subject.difficulty, examDateStr))
                 subjectDao.update(subject.copy(remoteId = res._id, isSynced = true))
             }
-        } catch (_: Exception) {}
+        } catch (_: Exception) {
+            pendingSyncEnqueuer?.scheduleBackgroundSync()
+        }
     }
 
     suspend fun deleteSubject(subject: SubjectEntity) {
         subjectDao.delete(subject)
+        val remoteId = subject.remoteId ?: return
         try {
-            if (subject.remoteId != null) {
-                apiService.deleteSubject(subject.remoteId)
-            }
-        } catch (_: Exception) {}
+            apiService.deleteSubject(remoteId)
+        } catch (_: Exception) {
+            pendingSyncEnqueuer?.enqueueRaw(SyncOpType.DELETE_SUBJECT, resourceId = remoteId)
+        }
     }
 
     suspend fun addTask(
@@ -108,7 +122,9 @@ class StudyRepository @Inject constructor(
                 isSynced = true
             )
             taskDao.insert(updated)
-        } catch (_: Exception) {}
+        } catch (_: Exception) {
+            pendingSyncEnqueuer?.scheduleBackgroundSync()
+        }
     }
 
     suspend fun updateTask(task: TaskEntity) {
@@ -122,27 +138,39 @@ class StudyRepository @Inject constructor(
                 val res = apiService.createTask(TaskRequest(subjectId = task.subjectId, title = task.title, dueAt = dueAtStr, priority = task.priority, estimatedMin = task.estimatedMin, status = task.status))
                 taskDao.insert(task.copy(localId = task.localId, remoteId = res._id, isSynced = true))
             }
-        } catch (_: Exception) {}
+        } catch (_: Exception) {
+            pendingSyncEnqueuer?.scheduleBackgroundSync()
+        }
     }
 
     suspend fun deleteTask(task: TaskEntity): Boolean {
         taskDao.delete(task)
         val remoteId = task.remoteId ?: return false
         try {
-            return apiService.deleteTask(remoteId).isSuccessful
+            val res = apiService.deleteTask(remoteId)
+            if (!res.isSuccessful && res.code() != 404) {
+                pendingSyncEnqueuer?.enqueueRaw(SyncOpType.DELETE_TASK, resourceId = remoteId)
+                return false
+            }
+            return true
         } catch (_: Exception) {
+            pendingSyncEnqueuer?.enqueueRaw(SyncOpType.DELETE_TASK, resourceId = remoteId)
             return false
         }
     }
 
     suspend fun restoreTask(task: TaskEntity, remoteWasDeleted: Boolean) {
+        task.remoteId?.let { pendingSyncOpDao?.deleteByTypeAndResource(SyncOpType.DELETE_TASK, it) }
         val restored = if (remoteWasDeleted) {
             task.copy(remoteId = null, isSynced = false)
         } else {
             task
         }
         taskDao.insert(restored)
-        if (!remoteWasDeleted) return
+        if (!remoteWasDeleted) {
+            if (!restored.isSynced) pendingSyncEnqueuer?.scheduleBackgroundSync()
+            return
+        }
 
         try {
             val dueAtStr = task.dueAt?.let { java.time.Instant.ofEpochMilli(it).toString() }
@@ -157,7 +185,9 @@ class StudyRepository @Inject constructor(
                 )
             )
             taskDao.update(restored.copy(remoteId = res._id, isSynced = true))
-        } catch (_: Exception) {}
+        } catch (_: Exception) {
+            pendingSyncEnqueuer?.scheduleBackgroundSync()
+        }
     }
 
     suspend fun addSession(session: StudySessionEntity) {
@@ -175,7 +205,9 @@ class StudyRepository @Inject constructor(
                 )
             )
             studySessionDao.insert(session.copy(localId = localId, remoteId = res._id, isSynced = true))
-        } catch (_: Exception) {}
+        } catch (_: Exception) {
+            pendingSyncEnqueuer?.scheduleBackgroundSync()
+        }
     }
 
     suspend fun updateSession(session: StudySessionEntity) {
@@ -195,17 +227,33 @@ class StudyRepository @Inject constructor(
                     )
                 )
                 studySessionDao.update(session.copy(isSynced = true))
+            } else {
+                val res = apiService.createSession(
+                    SessionRequest(
+                        subjectId = session.subjectId,
+                        taskId = session.taskId,
+                        date = session.date,
+                        startMin = session.startMin,
+                        durationMin = session.durationMin,
+                        goal = session.goal,
+                        done = session.done
+                    )
+                )
+                studySessionDao.update(session.copy(remoteId = res._id, isSynced = true))
             }
-        } catch (_: Exception) {}
+        } catch (_: Exception) {
+            pendingSyncEnqueuer?.scheduleBackgroundSync()
+        }
     }
 
     suspend fun deleteSession(session: StudySessionEntity) {
         studySessionDao.delete(session)
+        val remoteId = session.remoteId ?: return
         try {
-            if (session.remoteId != null) {
-                apiService.deleteSession(session.remoteId)
-            }
-        } catch (_: Exception) {}
+            apiService.deleteSession(remoteId)
+        } catch (_: Exception) {
+            pendingSyncEnqueuer?.enqueueRaw(SyncOpType.DELETE_STUDY_SESSION, resourceId = remoteId)
+        }
     }
 
     suspend fun generateAiPreview(
@@ -245,7 +293,8 @@ class StudyRepository @Inject constructor(
     }
 
     suspend fun getStudyPlans(): List<StudyPlanDto> =
-        apiService.getStudyPlans().plans
+        offlineCacheManager?.fetchWithCache("study_plans") { apiService.getStudyPlans().plans }
+            ?: apiService.getStudyPlans().plans
 
     suspend fun updateDraftPlan(
         planId: String,
@@ -260,9 +309,26 @@ class StudyRepository @Inject constructor(
     }
 
     suspend fun acceptStudyPlan(planId: String, sessions: List<SessionRequest>): AcceptPlanResponse {
-        val res = apiService.acceptStudyPlan(planId, AcceptScheduleRequest(sessions))
-        insertAcceptedSessionsLocally(res.sessions)
-        return res
+        return try {
+            val res = apiService.acceptStudyPlan(planId, AcceptScheduleRequest(sessions))
+            insertAcceptedSessionsLocally(res.sessions)
+            res
+        } catch (err: Exception) {
+            if (pendingSyncEnqueuer != null) {
+                insertPendingRequestsLocally(sessions)
+                pendingSyncEnqueuer.enqueue(
+                    SyncOpType.ACCEPT_STUDY_PLAN,
+                    resourceId = planId,
+                    payload = AcceptPlanSyncPayload(planId = planId, sessions = sessions)
+                )
+                AcceptPlanResponse(
+                    plan = StudyPlanDto(_id = planId, title = "AI Study Plan", status = "ACCEPTED", proposedSessions = sessions),
+                    sessions = emptyList()
+                )
+            } else {
+                throw err
+            }
+        }
     }
 
     suspend fun rejectStudyPlan(planId: String): StudyPlanDto {
@@ -270,14 +336,47 @@ class StudyRepository @Inject constructor(
     }
 
     suspend fun acceptAiPreview(sessions: List<SessionRequest>) {
-        val res = apiService.acceptSchedule(AcceptScheduleRequest(sessions))
-        insertAcceptedSessionsLocally(res.sessions)
+        try {
+            val res = apiService.acceptSchedule(AcceptScheduleRequest(sessions))
+            insertAcceptedSessionsLocally(res.sessions)
+        } catch (err: Exception) {
+            if (pendingSyncEnqueuer != null) {
+                insertPendingRequestsLocally(sessions)
+                pendingSyncEnqueuer.enqueue(
+                    SyncOpType.ACCEPT_AI_SCHEDULE,
+                    payload = AcceptPlanSyncPayload(sessions = sessions)
+                )
+            } else {
+                throw err
+            }
+        }
+    }
+
+    private suspend fun insertPendingRequestsLocally(sessions: List<SessionRequest>) {
+        sessions.forEach { req ->
+            studySessionDao.insert(
+                StudySessionEntity(
+                    remoteId = null,
+                    subjectId = req.subjectId,
+                    taskId = req.taskId,
+                    date = req.date,
+                    startMin = req.startMin,
+                    durationMin = req.durationMin,
+                    goal = req.goal,
+                    source = "ai",
+                    done = req.done ?: false,
+                    isSynced = false
+                )
+            )
+        }
     }
 
     private suspend fun insertAcceptedSessionsLocally(sessions: List<StudySessionDto>) {
         sessions.forEach { dto ->
+            val existing = studySessionDao.getSessionByRemoteId(dto._id)
             studySessionDao.insert(
                 StudySessionEntity(
+                    localId = existing?.localId ?: 0L,
                     remoteId = dto._id,
                     subjectId = dto.subjectId ?: "",
                     taskId = dto.taskId,
@@ -294,88 +393,157 @@ class StudyRepository @Inject constructor(
     }
 
     suspend fun generateQuiz(subjectId: String, subjectName: String, topic: String, difficulty: Int, count: Int): QuizDto {
-        return apiService.generateQuiz(GenerateQuizRequest(subjectId, subjectName, topic, difficulty, count))
+        val quiz = apiService.generateQuiz(GenerateQuizRequest(subjectId, subjectName, topic, difficulty, count))
+        offlineCacheManager?.put("quiz_${quiz._id}", quiz)
+        return quiz
     }
 
     suspend fun getQuizzes(subjectId: String? = null): List<QuizDto> {
-        return apiService.getQuizzes(subjectId)
+        val key = "quizzes_${subjectId ?: "all"}"
+        val quizzes = offlineCacheManager?.fetchWithCache(key) { apiService.getQuizzes(subjectId) }
+            ?: apiService.getQuizzes(subjectId)
+        quizzes.forEach { offlineCacheManager?.put("quiz_${it._id}", it) }
+        return quizzes
     }
 
     suspend fun getQuiz(id: String): QuizDto {
-        return apiService.getQuiz(id)
+        return offlineCacheManager?.fetchWithCache("quiz_$id") { apiService.getQuiz(id) }
+            ?: apiService.getQuiz(id)
     }
 
     suspend fun submitQuizAttempt(quizId: String, answers: List<Int>, durationSec: Int): QuizAttemptResultDto {
-        return apiService.submitQuizAttempt(quizId, SubmitAttemptRequest(answers, durationSec))
+        return try {
+            apiService.submitQuizAttempt(quizId, SubmitAttemptRequest(answers, durationSec))
+        } catch (err: Exception) {
+            if (pendingSyncEnqueuer != null) {
+                pendingSyncEnqueuer.enqueue(
+                    SyncOpType.SUBMIT_QUIZ_ATTEMPT,
+                    resourceId = quizId,
+                    payload = SubmitQuizAttemptSyncPayload(quizId, answers, durationSec)
+                )
+                QuizAttemptResultDto(
+                    score = 0,
+                    correctCount = 0,
+                    total = answers.size,
+                    attemptId = "offline_pending"
+                )
+            } else {
+                throw err
+            }
+        }
     }
 
     suspend fun getQuizResults(subjectId: String? = null): QuizResultResponse {
-        return apiService.getQuizResults(subjectId)
+        val key = "quiz_results_${subjectId ?: "all"}"
+        return offlineCacheManager?.fetchWithCache(key) { apiService.getQuizResults(subjectId) }
+            ?: apiService.getQuizResults(subjectId)
     }
 
     suspend fun syncWithServer() {
-        try {
-            val unsyncedSubjects = subjectDao.getUnsyncedSubjects()
-            for (sub in unsyncedSubjects) {
-                val examDateStr = sub.examDate?.let { java.time.Instant.ofEpochMilli(it).toString() }
-                if (sub.remoteId != null) {
-                    apiService.updateSubject(sub.remoteId, SubjectRequest(sub.name, sub.color, sub.difficulty, examDateStr))
-                    subjectDao.update(sub.copy(isSynced = true))
-                } else {
-                    val res = apiService.createSubject(SubjectRequest(sub.name, sub.color, sub.difficulty, examDateStr))
-                    subjectDao.insert(sub.copy(localId = sub.localId, remoteId = res._id, isSynced = true))
-                }
+        val unsyncedSubjects = subjectDao.getUnsyncedSubjects()
+        for (sub in unsyncedSubjects) {
+            val examDateStr = sub.examDate?.let { java.time.Instant.ofEpochMilli(it).toString() }
+            if (sub.remoteId != null) {
+                apiService.updateSubject(sub.remoteId, SubjectRequest(sub.name, sub.color, sub.difficulty, examDateStr))
+                subjectDao.update(sub.copy(isSynced = true))
+            } else {
+                val res = apiService.createSubject(SubjectRequest(sub.name, sub.color, sub.difficulty, examDateStr))
+                subjectDao.insert(sub.copy(localId = sub.localId, remoteId = res._id, isSynced = true))
             }
+        }
 
-            val remoteSubjects = apiService.getSubjects().subjects
-            for (r in remoteSubjects) {
-                val existing = subjectDao.getSubjectByRemoteId(r._id)
-                val examMillis = r.examDate?.let { try { java.time.Instant.parse(it).toEpochMilli() } catch (_: Exception) { null } }
-                if (existing == null) {
-                    subjectDao.insert(
-                        SubjectEntity(
-                            remoteId = r._id,
-                            name = r.name,
-                            color = r.color ?: "accent",
-                            difficulty = r.difficulty ?: 3,
-                            examDate = examMillis,
-                            isSynced = true
-                        )
+        val remoteSubjects = apiService.getSubjects().subjects
+        for (r in remoteSubjects) {
+            val existing = subjectDao.getSubjectByRemoteId(r._id)
+            val examMillis = r.examDate?.let { try { java.time.Instant.parse(it).toEpochMilli() } catch (_: Exception) { null } }
+            if (existing == null || existing.isSynced) {
+                subjectDao.insert(
+                    SubjectEntity(
+                        localId = existing?.localId ?: 0L,
+                        remoteId = r._id,
+                        name = r.name,
+                        color = r.color ?: "accent",
+                        difficulty = r.difficulty ?: 3,
+                        examDate = examMillis,
+                        isSynced = true
                     )
-                }
+                )
             }
+        }
 
-            val unsyncedTasks = taskDao.getUnsyncedTasks()
-            for (t in unsyncedTasks) {
-                val dueAtStr = t.dueAt?.let { java.time.Instant.ofEpochMilli(it).toString() }
-                if (t.remoteId != null) {
-                    apiService.updateTask(t.remoteId, TaskRequest(subjectId = t.subjectId, title = t.title, dueAt = dueAtStr, priority = t.priority, estimatedMin = t.estimatedMin, status = t.status))
-                    taskDao.update(t.copy(isSynced = true))
-                } else {
-                    val res = apiService.createTask(TaskRequest(subjectId = t.subjectId, title = t.title, dueAt = dueAtStr, priority = t.priority, estimatedMin = t.estimatedMin, status = t.status))
-                    taskDao.insert(t.copy(localId = t.localId, remoteId = res._id, isSynced = true))
-                }
+        val unsyncedTasks = taskDao.getUnsyncedTasks()
+        for (t in unsyncedTasks) {
+            val dueAtStr = t.dueAt?.let { java.time.Instant.ofEpochMilli(it).toString() }
+            if (t.remoteId != null) {
+                apiService.updateTask(t.remoteId, TaskRequest(subjectId = t.subjectId, title = t.title, dueAt = dueAtStr, priority = t.priority, estimatedMin = t.estimatedMin, status = t.status))
+                taskDao.update(t.copy(isSynced = true))
+            } else {
+                val res = apiService.createTask(TaskRequest(subjectId = t.subjectId, title = t.title, dueAt = dueAtStr, priority = t.priority, estimatedMin = t.estimatedMin, status = t.status))
+                taskDao.insert(t.copy(localId = t.localId, remoteId = res._id, isSynced = true))
             }
+        }
 
-            val remoteTasks = apiService.getTasks().tasks
-            for (rt in remoteTasks) {
-                val existing = taskDao.getTaskByRemoteId(rt._id)
-                if (existing == null) {
-                    taskDao.insert(
-                        TaskEntity(
-                            remoteId = rt._id,
-                            subjectId = rt.subjectId,
-                            title = rt.title,
-                            dueAt = rt.dueAt,
-                            priority = rt.priority,
-                            estimatedMin = rt.estimatedMin,
-                            status = rt.status,
-                            completedAt = null,
-                            isSynced = true
-                        )
+        val remoteTasks = apiService.getTasks().tasks
+        for (rt in remoteTasks) {
+            val existing = taskDao.getTaskByRemoteId(rt._id)
+            if (existing == null || existing.isSynced) {
+                taskDao.insert(
+                    TaskEntity(
+                        localId = existing?.localId ?: 0L,
+                        remoteId = rt._id,
+                        subjectId = rt.subjectId,
+                        title = rt.title,
+                        dueAt = rt.dueAt,
+                        priority = rt.priority,
+                        estimatedMin = rt.estimatedMin,
+                        status = rt.status,
+                        completedAt = existing?.completedAt,
+                        isSynced = true
                     )
-                }
+                )
             }
-        } catch (_: Exception) {}
+        }
+
+        val unsyncedSessions = studySessionDao.getUnsyncedSessions()
+        for (s in unsyncedSessions) {
+            val req = SessionRequest(
+                subjectId = s.subjectId,
+                taskId = s.taskId,
+                date = s.date,
+                startMin = s.startMin,
+                durationMin = s.durationMin,
+                goal = s.goal,
+                done = s.done
+            )
+            if (s.remoteId != null) {
+                apiService.updateSession(s.remoteId, req)
+                studySessionDao.update(s.copy(isSynced = true))
+            } else {
+                val res = apiService.createSession(req)
+                studySessionDao.insert(s.copy(localId = s.localId, remoteId = res._id, isSynced = true))
+            }
+        }
+
+        val remoteSessions = apiService.getSchedules().sessions
+        for (rs in remoteSessions) {
+            val existing = studySessionDao.getSessionByRemoteId(rs._id)
+            if (existing == null || existing.isSynced) {
+                studySessionDao.insert(
+                    StudySessionEntity(
+                        localId = existing?.localId ?: 0L,
+                        remoteId = rs._id,
+                        subjectId = rs.subjectId ?: "",
+                        taskId = rs.taskId,
+                        date = rs.date,
+                        startMin = rs.startMin ?: 0,
+                        durationMin = rs.durationMin,
+                        goal = rs.goal,
+                        source = if (rs.planId != null) "ai" else (existing?.source ?: "manual"),
+                        done = rs.done ?: rs.completed ?: false,
+                        isSynced = true
+                    )
+                )
+            }
+        }
     }
 }

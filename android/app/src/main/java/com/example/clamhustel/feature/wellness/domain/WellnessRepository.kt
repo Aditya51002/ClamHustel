@@ -34,4 +34,7 @@ interface WellnessRepository {
     suspend fun getInsights(days: Int): Result<InsightsResponse>
     suspend fun getHelplines(country: String): Result<List<SupportResourceDto>>
     suspend fun getNearbySupport(lat: Double, lng: Double): Result<List<NearbySupportDto>>
+
+    // Offline Sync
+    suspend fun syncUnsynced() {}
 }

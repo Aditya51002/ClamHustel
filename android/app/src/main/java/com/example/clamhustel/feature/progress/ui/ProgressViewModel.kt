@@ -7,13 +7,16 @@ import com.example.clamhustel.core.network.FocusStatsDto
 import com.example.clamhustel.core.network.MainApiService
 import com.example.clamhustel.core.network.ProgressOverviewDto
 import com.example.clamhustel.core.network.SubjectDto
+import com.example.clamhustel.core.network.SubjectsResponse
+import com.example.clamhustel.core.offline.OfflineCacheManager
+import com.example.clamhustel.core.offline.OfflineSyncCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
@@ -144,7 +147,9 @@ internal fun hasAnyProgressActivity(
 
 @HiltViewModel
 class ProgressViewModel @Inject constructor(
-    private val mainApiService: MainApiService
+    private val mainApiService: MainApiService,
+    private val offlineCacheManager: OfflineCacheManager? = null,
+    private val offlineSyncCoordinator: OfflineSyncCoordinator? = null
 ) : ViewModel() {
 
     private var selectedDays: Int = 7
@@ -153,6 +158,13 @@ class ProgressViewModel @Inject constructor(
 
     init {
         loadProgress(7)
+        offlineSyncCoordinator?.let { coordinator ->
+            viewModelScope.launch {
+                coordinator.syncCompletedEvents.collect { summary ->
+                    if (summary.syncedOps > 0) loadProgress(selectedDays)
+                }
+            }
+        }
     }
 
     fun setPeriodDays(days: Int) {
@@ -167,12 +179,30 @@ class ProgressViewModel @Inject constructor(
         selectedDays = requestedDays
 
         viewModelScope.launch {
-            _uiState.value = ProgressUiState.Loading
+            if (_uiState.value !is ProgressUiState.Success) {
+                _uiState.value = ProgressUiState.Loading
+            }
             try {
-                val dashboard = coroutineScope {
-                    val overviewDeferred = async { mainApiService.getProgressOverview(requestedDays) }
-                    val subjectsDeferred = async { runCatching { mainApiService.getSubjects() } }
-                    val focusDeferred = async { runCatching { mainApiService.getFocusStats(requestedDays) } }
+                val dashboard = supervisorScope {
+                    val overviewDeferred = async {
+                        offlineCacheManager?.fetchWithCache("progress_overview_$requestedDays") {
+                            mainApiService.getProgressOverview(requestedDays)
+                        } ?: mainApiService.getProgressOverview(requestedDays)
+                    }
+                    val subjectsDeferred = async {
+                        runCatching {
+                            offlineCacheManager?.fetchWithCache("subjects_list") {
+                                mainApiService.getSubjects()
+                            } ?: mainApiService.getSubjects()
+                        }
+                    }
+                    val focusDeferred = async {
+                        runCatching {
+                            offlineCacheManager?.fetchWithCache("focus_stats_$requestedDays") {
+                                mainApiService.getFocusStats(requestedDays)
+                            } ?: mainApiService.getFocusStats(requestedDays)
+                        }
+                    }
 
                     val overview = overviewDeferred.await()
                     val warnings = mutableListOf<String>()

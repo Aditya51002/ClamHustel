@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.clamhustel.core.network.QuizAttemptResultDto
 import com.example.clamhustel.core.network.QuizDto
 import com.example.clamhustel.core.network.QuizResultResponse
+import com.example.clamhustel.core.offline.OfflineSyncCoordinator
 import com.example.clamhustel.feature.study.data.StudyRepository
 import com.example.clamhustel.feature.study.data.local.SubjectEntity
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -31,7 +32,8 @@ data class QuizzesUiState(
 
 @HiltViewModel
 class QuizzesViewModel @Inject constructor(
-    private val studyRepository: StudyRepository
+    private val studyRepository: StudyRepository,
+    private val offlineSyncCoordinator: OfflineSyncCoordinator? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(QuizzesUiState())
@@ -39,6 +41,13 @@ class QuizzesViewModel @Inject constructor(
 
     init {
         loadData()
+        offlineSyncCoordinator?.let { coordinator ->
+            viewModelScope.launch {
+                coordinator.syncCompletedEvents.collect { summary ->
+                    if (summary.syncedOps > 0) loadData()
+                }
+            }
+        }
     }
 
     fun loadData() {

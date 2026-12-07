@@ -4,6 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.clamhustel.core.network.ChallengeDto
 import com.example.clamhustel.core.network.MainApiService
+import com.example.clamhustel.core.network.ProgressOverviewDto
+import com.example.clamhustel.core.offline.OfflineCacheManager
+import com.example.clamhustel.core.offline.OfflineSyncCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,7 +32,9 @@ sealed interface ChallengesUiState {
 
 @HiltViewModel
 class ChallengesViewModel @Inject constructor(
-    private val mainApiService: MainApiService
+    private val mainApiService: MainApiService,
+    private val offlineCacheManager: OfflineCacheManager? = null,
+    private val offlineSyncCoordinator: OfflineSyncCoordinator? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<ChallengesUiState>(ChallengesUiState.Loading)
@@ -42,13 +47,24 @@ class ChallengesViewModel @Inject constructor(
 
     init {
         loadChallenges()
+        offlineSyncCoordinator?.let { coordinator ->
+            viewModelScope.launch {
+                coordinator.syncCompletedEvents.collect { summary ->
+                    if (summary.syncedOps > 0) loadChallenges()
+                }
+            }
+        }
     }
 
     fun loadChallenges() {
         viewModelScope.launch {
-            _uiState.value = ChallengesUiState.Loading
+            if (_uiState.value !is ChallengesUiState.Success) {
+                _uiState.value = ChallengesUiState.Loading
+            }
             try {
-                val overview = mainApiService.getProgressOverview()
+                val overview = offlineCacheManager?.fetchWithCache("progress_overview_7") {
+                    mainApiService.getProgressOverview()
+                } ?: mainApiService.getProgressOverview()
                 val activeMap = overview.activeChallenges.associateBy { it.challengeId }
 
                 val items = staticChallengeDefinitions.map { (id, title, xpReward) ->

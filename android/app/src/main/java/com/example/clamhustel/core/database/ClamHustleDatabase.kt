@@ -2,6 +2,10 @@ package com.example.clamhustel.core.database
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import com.example.clamhustel.core.offline.OfflineCacheDao
+import com.example.clamhustel.core.offline.OfflineCacheEntity
+import com.example.clamhustel.core.offline.PendingSyncOpDao
+import com.example.clamhustel.core.offline.PendingSyncOpEntity
 import com.example.clamhustel.feature.wellness.data.local.JournalDao
 import com.example.clamhustel.feature.wellness.data.local.JournalEntity
 import com.example.clamhustel.feature.wellness.data.local.MoodDao
@@ -13,11 +17,25 @@ import com.example.clamhustel.feature.study.data.local.TaskEntity
 import com.example.clamhustel.feature.study.data.local.StudySessionDao
 import com.example.clamhustel.feature.study.data.local.StudySessionEntity
 
-@Database(entities = [MoodEntity::class, JournalEntity::class, SubjectEntity::class, TaskEntity::class, StudySessionEntity::class], version = 1, exportSchema = true)
+@Database(
+    entities = [
+        MoodEntity::class,
+        JournalEntity::class,
+        SubjectEntity::class,
+        TaskEntity::class,
+        StudySessionEntity::class,
+        OfflineCacheEntity::class,
+        PendingSyncOpEntity::class
+    ],
+    version = 2,
+    exportSchema = true
+)
 abstract class ClamHustleDatabase : RoomDatabase() {
     abstract fun moodDao(): MoodDao
     abstract fun journalDao(): JournalDao
     abstract fun subjectDao(): SubjectDao
     abstract fun taskDao(): TaskDao
     abstract fun studySessionDao(): StudySessionDao
+    abstract fun offlineCacheDao(): OfflineCacheDao
+    abstract fun pendingSyncOpDao(): PendingSyncOpDao
 }

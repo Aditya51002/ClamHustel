@@ -8,6 +8,7 @@ import android.provider.Settings
 import android.provider.Telephony
 import android.telecom.TelecomManager
 import com.example.clamhustel.core.datastore.UserPreferencesManager
+import com.example.clamhustel.core.network.DistractionItemDto
 import com.example.clamhustel.feature.focus.data.PersistedFocusSession
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,6 +68,20 @@ class FocusSessionManager @Inject constructor(
 
     @Volatile
     private var cachedAllowlist: List<String>? = null
+
+    private val recordedDistractions = java.util.Collections.synchronizedList(mutableListOf<DistractionItemDto>())
+
+    fun recordDistractionItem(item: DistractionItemDto) {
+        recordedDistractions.add(item)
+    }
+
+    fun consumeRecordedDistractions(): List<DistractionItemDto> {
+        synchronized(recordedDistractions) {
+            val copy = recordedDistractions.toList()
+            recordedDistractions.clear()
+            return copy
+        }
+    }
 
     fun getState(): FocusSessionSessionState = _stateFlow.value
 
@@ -334,6 +349,7 @@ class FocusSessionManager @Inject constructor(
     }
 
     fun resetToIdle() {
+        recordedDistractions.clear()
         _stateFlow.update {
             it.copy(
                 sessionId = null,

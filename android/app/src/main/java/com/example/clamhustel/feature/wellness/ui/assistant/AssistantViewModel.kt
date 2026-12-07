@@ -3,8 +3,10 @@ package com.example.clamhustel.feature.wellness.ui.assistant
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.clamhustel.core.network.Result
+import com.example.clamhustel.core.offline.OfflineCacheManager
 import com.example.clamhustel.feature.wellness.domain.WellnessRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.serialization.Serializable
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,6 +16,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+@Serializable
 data class AssistantMessage(
     val id: String = java.util.UUID.randomUUID().toString(),
     val isUser: Boolean,
@@ -36,7 +39,8 @@ sealed class AssistantEvent {
 
 @HiltViewModel
 class AssistantViewModel @Inject constructor(
-    private val wellnessRepository: WellnessRepository
+    private val wellnessRepository: WellnessRepository,
+    private val offlineCacheManager: OfflineCacheManager? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AssistantUiState())
@@ -47,6 +51,15 @@ class AssistantViewModel @Inject constructor(
     private var lastFailedMessage: String? = null
     private var savedScrollPosition: Pair<Int, Int> = 0 to 0
     private var hasSavedScrollPosition = false
+
+    init {
+        viewModelScope.launch {
+            val cached = offlineCacheManager?.get<List<AssistantMessage>>("assistant_chat_history")
+            if (!cached.isNullOrEmpty() && _uiState.value.messages.isEmpty()) {
+                _uiState.update { it.copy(messages = cached) }
+            }
+        }
+    }
 
     fun chatScrollPosition(lastMessageIndex: Int): Pair<Int, Int> =
         if (hasSavedScrollPosition) {
@@ -116,16 +129,18 @@ class AssistantViewModel @Inject constructor(
                 is Result.Success -> {
                     lastFailedMessage = null
                     val aiMsg = AssistantMessage(isUser = false, content = result.data.reply ?: "")
-                    _uiState.update {
-                        it.copy(
+                    _uiState.update { state ->
+                        val updatedMessages = if (result.data.reply != null) state.messages + aiMsg else state.messages
+                        state.copy(
                             isLoading = false,
-                            messages = if (result.data.reply != null) it.messages + aiMsg else it.messages,
+                            messages = updatedMessages,
                             suggestedActions = result.data.suggestedActions ?: emptyList(),
                             isCrisis = result.data.crisis,
                             aiTimeout = false,
                             errorMessage = null
                         )
                     }
+                    offlineCacheManager?.put("assistant_chat_history", _uiState.value.messages)
                 }
                 is Result.Error -> {
                     lastFailedMessage = message

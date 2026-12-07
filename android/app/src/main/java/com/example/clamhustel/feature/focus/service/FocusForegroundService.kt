@@ -18,6 +18,7 @@ import com.example.clamhustel.MainActivity
 import com.example.clamhustel.R
 import com.example.clamhustel.core.network.DistractionItemDto
 import com.example.clamhustel.core.network.FocusSessionResponse
+import com.example.clamhustel.core.offline.FocusOfflineSyncPayload
 import com.example.clamhustel.feature.focus.data.ActiveFocusSessionStore
 import com.example.clamhustel.feature.focus.data.FocusRepository
 import com.example.clamhustel.feature.focus.domain.FocusSessionManager
@@ -312,15 +313,45 @@ class FocusForegroundService : Service() {
         var response: FocusSessionResponse? = null
         var syncFailed = false
         val sessionId = state.sessionId
+        val distractions = focusSessionManager.consumeRecordedDistractions()
         if (!sessionId.isNullOrBlank() && !sessionId.startsWith("local_") && state.pomodoroPhase == PomodoroPhase.FOCUS) {
+            if (distractions.isNotEmpty()) {
+                runCatching { focusRepository.submitDistractions(sessionId, distractions) }
+            }
             runCatching {
                 response = focusRepository.endSession(sessionId, completed, actualMin)
             }.onFailure { err ->
                 syncFailed = true
-                Log.e(TAG, "Failed to sync focus end to backend", err)
+                focusRepository.enqueueOfflineSession(
+                    FocusOfflineSyncPayload(
+                        mode = state.mode,
+                        plannedMin = state.plannedMin,
+                        startedAtIso = Instant.ofEpochMilli(state.startedAt.takeIf { it > 0 } ?: System.currentTimeMillis()).toString(),
+                        themeId = state.themeId,
+                        subjectId = state.subjectId,
+                        taskName = state.taskName.takeIf { it.isNotBlank() },
+                        completed = completed,
+                        actualMin = actualMin,
+                        distractions = distractions
+                    )
+                )
+                Log.e(TAG, "Failed to sync focus end to backend; queued for retry", err)
             }
-        } else if (sessionId?.startsWith("local_") == true) {
+        } else if (sessionId?.startsWith("local_") == true && state.pomodoroPhase == PomodoroPhase.FOCUS) {
             syncFailed = true
+            focusRepository.enqueueOfflineSession(
+                FocusOfflineSyncPayload(
+                    mode = state.mode,
+                    plannedMin = state.plannedMin,
+                    startedAtIso = Instant.ofEpochMilli(state.startedAt.takeIf { it > 0 } ?: System.currentTimeMillis()).toString(),
+                    themeId = state.themeId,
+                    subjectId = state.subjectId,
+                    taskName = state.taskName.takeIf { it.isNotBlank() },
+                    completed = completed,
+                    actualMin = actualMin,
+                    distractions = distractions
+                )
+            )
         }
 
         val finalResult = response ?: FocusSessionResponse(
@@ -386,18 +417,19 @@ class FocusForegroundService : Service() {
                 val label = focusSessionManager.resolveAppLabel(foregroundPkg)
                 val state = focusSessionManager.getState()
                 if (shouldRecordAttempt) {
+                    val attempt = DistractionItemDto(foregroundPkg, label, Instant.now().toString())
                     serviceScope.launch {
                         runCatching { activeFocusSessionStore.save(focusSessionManager.toPersistedSession()) }
                         val sessionId = state.sessionId
                         if (!sessionId.isNullOrBlank() && !sessionId.startsWith("local_")) {
                             runCatching {
-                                focusRepository.submitDistractions(
-                                    sessionId,
-                                    listOf(DistractionItemDto(foregroundPkg, label, Instant.now().toString()))
-                                )
+                                focusRepository.submitDistractions(sessionId, listOf(attempt))
                             }.onFailure { err ->
+                                focusSessionManager.recordDistractionItem(attempt)
                                 Log.w(TAG, "Failed to log UsageStats distraction attempt", err)
                             }
+                        } else {
+                            focusSessionManager.recordDistractionItem(attempt)
                         }
                     }
                 }

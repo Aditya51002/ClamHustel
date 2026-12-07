@@ -9,6 +9,10 @@ import com.example.clamhustel.core.network.FocusSessionResponse
 import com.example.clamhustel.core.network.FocusStatsDto
 import com.example.clamhustel.core.network.MainApiService
 import com.example.clamhustel.core.network.StartFocusSessionRequest
+import com.example.clamhustel.core.offline.FocusOfflineSyncPayload
+import com.example.clamhustel.core.offline.OfflineCacheManager
+import com.example.clamhustel.core.offline.PendingSyncEnqueuer
+import com.example.clamhustel.core.offline.SyncOpType
 import com.example.clamhustel.feature.focus.domain.PomodoroConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -18,7 +22,9 @@ import javax.inject.Singleton
 @Singleton
 class FocusRepository @Inject constructor(
     private val apiService: MainApiService,
-    private val userPreferencesManager: UserPreferencesManager
+    private val userPreferencesManager: UserPreferencesManager,
+    private val offlineCacheManager: OfflineCacheManager? = null,
+    private val pendingSyncEnqueuer: PendingSyncEnqueuer? = null
 ) {
     val blockedAppsFlow: Flow<Set<String>> = userPreferencesManager.blockedAppsFlow
     val focusThemeFlow: Flow<String> = userPreferencesManager.focusThemeFlow
@@ -76,7 +82,17 @@ class FocusRepository @Inject constructor(
         return apiService.submitDistractions(sessionId, BatchDistractionsRequest(attempts))
     }
 
+    suspend fun enqueueOfflineSession(payload: FocusOfflineSyncPayload) {
+        pendingSyncEnqueuer?.enqueue(
+            opType = SyncOpType.FOCUS_RECORD_SESSION,
+            resourceId = payload.startedAtIso,
+            payload = payload
+        )
+    }
+
     suspend fun getStats(days: Int = 7): FocusStatsDto {
-        return apiService.getFocusStats(days)
+        val key = "focus_stats_$days"
+        return offlineCacheManager?.fetchWithCache(key) { apiService.getFocusStats(days) }
+            ?: apiService.getFocusStats(days)
     }
 }

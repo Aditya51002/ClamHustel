@@ -77,18 +77,19 @@ class ClamHustleAccessibilityService : AccessibilityService() {
         val state = focusSessionManager.getState()
 
         if (shouldRecordAttempt) {
+            val attempt = DistractionItemDto(packageName = pkg, appLabel = label, at = Instant.now().toString())
             serviceScope.launch {
                 runCatching { activeFocusSessionStore.save(focusSessionManager.toPersistedSession()) }
                 val sessionId = state.sessionId
                 if (!sessionId.isNullOrBlank() && !sessionId.startsWith("local_")) {
                     runCatching {
-                        focusRepository.submitDistractions(
-                            sessionId,
-                            listOf(DistractionItemDto(packageName = pkg, appLabel = label, at = Instant.now().toString()))
-                        )
+                        focusRepository.submitDistractions(sessionId, listOf(attempt))
                     }.onFailure { err ->
+                        focusSessionManager.recordDistractionItem(attempt)
                         Log.w(TAG, "Failed to record distraction attempt", err)
                     }
+                } else {
+                    focusSessionManager.recordDistractionItem(attempt)
                 }
             }
         }

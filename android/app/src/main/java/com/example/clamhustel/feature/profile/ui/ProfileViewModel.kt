@@ -10,6 +10,11 @@ import com.example.clamhustel.core.network.UpdateUserRequest
 import com.example.clamhustel.core.network.UserProfileDto
 import com.example.clamhustel.core.network.ProgressOverviewDto
 import com.example.clamhustel.core.network.TokenManager
+import com.example.clamhustel.core.offline.OfflineCacheManager
+import com.example.clamhustel.core.offline.OfflineSyncCoordinator
+import com.example.clamhustel.core.offline.PendingSyncEnqueuer
+import com.example.clamhustel.core.offline.SyncOpType
+import com.example.clamhustel.core.offline.UpdateMeSyncPayload
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
@@ -35,7 +40,10 @@ class ProfileViewModel @Inject constructor(
     private val mainApiService: MainApiService,
     private val userPreferencesManager: UserPreferencesManager,
     private val tokenManager: TokenManager,
-    private val clamHustleDatabase: ClamHustleDatabase
+    private val clamHustleDatabase: ClamHustleDatabase,
+    private val offlineCacheManager: OfflineCacheManager? = null,
+    private val pendingSyncEnqueuer: PendingSyncEnqueuer? = null,
+    private val offlineSyncCoordinator: OfflineSyncCoordinator? = null
 ) : AndroidViewModel(application) {
 
     private val _state = MutableStateFlow(ProfileUiState())
@@ -44,6 +52,13 @@ class ProfileViewModel @Inject constructor(
     init {
         loadProfileData()
         observePreferences()
+        offlineSyncCoordinator?.let { coordinator ->
+            viewModelScope.launch {
+                coordinator.syncCompletedEvents.collect { summary ->
+                    if (summary.syncedOps > 0) loadProfileData()
+                }
+            }
+        }
     }
 
     private fun observePreferences() {
@@ -70,13 +85,29 @@ class ProfileViewModel @Inject constructor(
 
     fun loadProfileData() {
         viewModelScope.launch {
-            _state.update { it.copy(isLoading = true, errorMessage = null) }
+            _state.update { it.copy(isLoading = it.user == null, errorMessage = null) }
             try {
-                val userResp = mainApiService.getMe()
-                val overview = mainApiService.getProgressOverview()
-                _state.update { it.copy(isLoading = false, user = userResp.user, overview = overview) }
+                val user = offlineCacheManager?.fetchWithCache("user_profile") {
+                    mainApiService.getMe().user
+                } ?: mainApiService.getMe().user
+                val overview = offlineCacheManager?.fetchWithCache("progress_overview_7") {
+                    mainApiService.getProgressOverview()
+                } ?: mainApiService.getProgressOverview()
+                _state.update { it.copy(isLoading = false, user = user, overview = overview) }
             } catch (e: Exception) {
-                _state.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to load profile") }
+                val cachedUser = offlineCacheManager?.get<UserProfileDto>("user_profile")
+                val cachedOverview = offlineCacheManager?.get<ProgressOverviewDto>("progress_overview_7")
+                if (cachedUser != null) {
+                    _state.update {
+                        it.copy(
+                            isLoading = false,
+                            user = cachedUser,
+                            overview = cachedOverview ?: it.overview
+                        )
+                    }
+                } else {
+                    _state.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to load profile") }
+                }
             }
         }
     }
@@ -86,9 +117,27 @@ class ProfileViewModel @Inject constructor(
             _state.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
             try {
                 val resp = mainApiService.updateMe(UpdateUserRequest(name = name, timezone = timezone))
+                offlineCacheManager?.put("user_profile", resp.user)
                 _state.update { it.copy(isLoading = false, user = resp.user, successMessage = "Profile updated successfully") }
             } catch (e: Exception) {
-                _state.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to update account") }
+                val existing = _state.value.user ?: offlineCacheManager?.get<UserProfileDto>("user_profile")
+                if (pendingSyncEnqueuer != null && existing != null) {
+                    val optimistic = existing.copy(name = name, timezone = timezone)
+                    offlineCacheManager?.put("user_profile", optimistic)
+                    pendingSyncEnqueuer.enqueue(
+                        SyncOpType.UPDATE_ME,
+                        payload = UpdateMeSyncPayload(name = name, timezone = timezone)
+                    )
+                    _state.update {
+                        it.copy(
+                            isLoading = false,
+                            user = optimistic,
+                            successMessage = "Saved offline — will sync when internet is connected"
+                        )
+                    }
+                } else {
+                    _state.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to update account") }
+                }
             }
         }
     }
