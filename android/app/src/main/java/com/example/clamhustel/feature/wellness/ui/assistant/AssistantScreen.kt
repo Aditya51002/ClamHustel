@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -38,7 +40,7 @@ fun AssistantScreen(
     viewModel: AssistantViewModel
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val initialScroll = viewModel.chatScrollPosition(uiState.messages.lastIndex)
+    val initialScroll = viewModel.chatScrollPosition(uiState.messages.lastIndex.coerceAtLeast(0))
     val listState = rememberLazyListState(
         initialFirstVisibleItemIndex = initialScroll.first,
         initialFirstVisibleItemScrollOffset = initialScroll.second
@@ -89,7 +91,7 @@ fun AssistantScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .imePadding()
+            .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
     ) {
         TopAppBar(
             title = {
@@ -122,6 +124,13 @@ fun AssistantScreen(
                 contentPadding = PaddingValues(vertical = GlassSpacing.ItemGap),
                 verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
             ) {
+                if (uiState.messages.isEmpty() && !uiState.isLoading) {
+                    item(key = "assistant-empty") {
+                        AssistantEmptyState(
+                            onSelectPrompt = viewModel::sendQuickPrompt
+                        )
+                    }
+                }
                 items(uiState.messages, key = { it.id }) { message ->
                     MessageBubble(message)
                 }
@@ -194,7 +203,6 @@ fun AssistantScreen(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .border(GlassSpacing.Space1, Glass.colors.borderSubtle),
             color = Glass.colors.surfaceSolid
         ) {
@@ -293,11 +301,46 @@ fun MessageBubble(message: AssistantMessage) {
 }
 
 @Composable
+private fun AssistantEmptyState(onSelectPrompt: (String) -> Unit) {
+    val starterPrompts = listOf(
+        "Help me plan a 45-minute study block",
+        "I feel overwhelmed before my exam",
+        "Suggest a quick reset between sessions"
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = GlassSpacing.SectionGap),
+        verticalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)
+    ) {
+        Text(
+            text = stringResource(R.string.assistant_title),
+            style = MaterialTheme.typography.titleLarge,
+            color = Glass.colors.textPrimary
+        )
+        Text(
+            text = "Ask for help breaking down study goals, adjusting today's schedule, or resetting when stress builds up.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = Glass.colors.textSecondary
+        )
+        starterPrompts.forEach { prompt ->
+            SuggestionChip(
+                onClick = { onSelectPrompt(prompt) },
+                label = { Text(prompt) }
+            )
+        }
+    }
+}
+
+@Composable
 fun CrisisSheet(onNavigateToSupport: () -> Unit, onDismiss: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.errorContainer)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
             .padding(GlassSpacing.SectionGap),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center

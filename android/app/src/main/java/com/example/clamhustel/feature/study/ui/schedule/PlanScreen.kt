@@ -10,10 +10,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -21,17 +24,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -51,6 +57,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.clamhustel.R
+import com.example.clamhustel.core.designsystem.glass.EmptyState
+import com.example.clamhustel.core.designsystem.glass.GlassTextField
 import com.example.clamhustel.core.designsystem.glass.PrimaryButton
 import com.example.clamhustel.core.designsystem.glass.dockContentPadding
 import com.example.clamhustel.feature.study.data.local.StudySessionEntity
@@ -81,14 +89,12 @@ fun PlanScreen(
     Scaffold(
         containerColor = Color.Transparent,
         floatingActionButton = {
-            if (uiState.sessions.isNotEmpty()) {
-                FloatingActionButton(
-                    onClick = viewModel::openAddSheet,
-                    containerColor = Glass.colors.accent,
-                    contentColor = Glass.colors.onAccent
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = stringResource(R.string.study_add_session))
-                }
+            FloatingActionButton(
+                onClick = viewModel::openAddSheet,
+                containerColor = Glass.colors.accent,
+                contentColor = Glass.colors.onAccent
+            ) {
+                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.study_add_session))
             }
         }
     ) { padding ->
@@ -125,26 +131,52 @@ fun PlanScreen(
                 }
             }
 
-            if (uiState.sessions.isEmpty()) {
-                Column(
-                    modifier = Modifier.weight(1f).fillMaxWidth().padding(GlassSpacing.ScreenHorizontal),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = uiState.selectedDate.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Glass.colors.textPrimary
+                )
+                OutlinedButton(
+                    onClick = onNavigateToAvailability,
+                    shape = GlassShapes.Button
                 ) {
-                    Text(stringResource(R.string.study_empty_day), style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(GlassSpacing.ItemGap))
-                    PrimaryButton(
-                        text = stringResource(R.string.study_plan_with_ai),
-                        onClick = onNavigateToAvailability
+                    Icon(
+                        Icons.Default.Star,
+                        contentDescription = null,
+                        modifier = Modifier.size(GlassSpacing.IconSize)
                     )
-                    TextButton(onClick = viewModel::openAddSheet) {
-                        Text(stringResource(R.string.study_add_session))
-                    }
+                    Spacer(Modifier.width(GlassSpacing.Space4))
+                    Text(stringResource(R.string.study_plan_with_ai))
+                }
+            }
+
+            if (uiState.sessions.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = GlassSpacing.DockClearance),
+                    contentAlignment = Alignment.Center
+                ) {
+                    EmptyState(
+                        title = stringResource(R.string.study_empty_day),
+                        message = stringResource(R.string.home_plan_day_message),
+                        primaryActionLabel = stringResource(R.string.study_plan_with_ai),
+                        onPrimaryAction = onNavigateToAvailability,
+                        secondaryActionLabel = stringResource(R.string.study_add_session),
+                        onSecondaryAction = viewModel::openAddSheet
+                    )
                 }
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = dockContentPadding(),
+                    contentPadding = dockContentPadding(hasFab = true),
                     verticalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)
                 ) {
                     items(uiState.sessions, key = { it.localId }) { session ->
@@ -174,8 +206,12 @@ fun PlanScreen(
 
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(vertical = GlassSpacing.Space4),
-                            verticalAlignment = Alignment.Top
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Checkbox(
+                                checked = session.done,
+                                onCheckedChange = { viewModel.toggleSessionDone(session) }
+                            )
                             Column(
                                 modifier = Modifier.width(GlassSpacing.Space64),
                                 verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space4)
@@ -192,7 +228,7 @@ fun PlanScreen(
                                 )
                             }
                             Box(
-                                modifier = Modifier.padding(horizontal = GlassSpacing.Space8, vertical = GlassSpacing.Space4)
+                                modifier = Modifier.padding(horizontal = GlassSpacing.Space8)
                                     .size(GlassSpacing.Space8)
                                     .clip(GlassShapes.Pill)
                                     .background(statusColor)
@@ -206,7 +242,7 @@ fun PlanScreen(
                                         ?: subject?.name
                                         ?: stringResource(R.string.study_session_title),
                                     style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
+                                    color = Glass.colors.textPrimary
                                 )
                                 Text(
                                     subject?.name ?: stringResource(R.string.study_no_subject),
@@ -217,7 +253,7 @@ fun PlanScreen(
                             }
                             Box {
                                 IconButton(onClick = { sessionMenuId = session.localId }) {
-                                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.study_session_actions))
+                                    Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.study_session_actions))
                                 }
                                 DropdownMenu(
                                     expanded = sessionMenuId == session.localId,
@@ -239,7 +275,7 @@ fun PlanScreen(
                                 }
                             }
                         }
-                        androidx.compose.material3.HorizontalDivider(color = Glass.colors.borderSubtle)
+                        HorizontalDivider(color = Glass.colors.borderSubtle)
                     }
                 }
             }
@@ -252,7 +288,12 @@ fun PlanScreen(
                 contentColor = MaterialTheme.colorScheme.onSurface
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(GlassSpacing.SectionGap).navigationBarsPadding(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .imePadding()
+                        .navigationBarsPadding()
+                        .padding(GlassSpacing.SectionGap),
                     verticalArrangement = Arrangement.spacedBy(GlassSpacing.ScreenHorizontal)
                 ) {
                     Text(stringResource(R.string.study_add_session_title), style = MaterialTheme.typography.titleLarge)
@@ -284,22 +325,19 @@ fun PlanScreen(
                         valueRange = 15f..180f,
                         steps = 10
                     )
-                    OutlinedTextField(
+                    GlassTextField(
                         value = uiState.goal,
                         onValueChange = viewModel::onGoalChange,
-                        label = { Text(stringResource(R.string.goal_topic_optional)) },
-                        modifier = Modifier.fillMaxWidth()
+                        label = stringResource(R.string.goal_topic_optional)
                     )
                     uiState.overlapError?.let {
                         Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
-                    Button(
+                    PrimaryButton(
+                        text = stringResource(R.string.save_session),
                         onClick = viewModel::saveManualSession,
-                        modifier = Modifier.fillMaxWidth(),
                         enabled = uiState.subjectId.isNotBlank()
-                    ) {
-                        Text(stringResource(R.string.save_session))
-                    }
+                    )
                     Spacer(Modifier.height(GlassSpacing.ScreenHorizontal))
                 }
             }

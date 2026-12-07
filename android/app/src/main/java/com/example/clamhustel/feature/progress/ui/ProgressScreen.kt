@@ -32,13 +32,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.clamhustel.R
 import com.example.clamhustel.core.designsystem.component.PullToRefreshBox
+import com.example.clamhustel.core.designsystem.glass.PrimaryButton
 import com.example.clamhustel.core.designsystem.glass.ProgressBar
+import com.example.clamhustel.core.designsystem.glass.SectionHeader
 import com.example.clamhustel.core.designsystem.glass.dockContentPadding
+import com.example.clamhustel.core.designsystem.glass.glassTopAppBarColors
 import com.example.clamhustel.ui.theme.Glass
 import com.example.clamhustel.ui.theme.GlassSpacing
 
@@ -55,6 +59,7 @@ fun ProgressScreen(
     }
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.progress)) },
@@ -63,11 +68,7 @@ fun ProgressScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onSurface
-                )
+                colors = glassTopAppBarColors()
             )
         }
     ) { scaffoldPadding ->
@@ -96,12 +97,11 @@ fun ProgressScreen(
                         verticalArrangement = Arrangement.Center
                     ) {
                         Text(state.message, color = MaterialTheme.colorScheme.error)
-                        Button(
-                            onClick = viewModel::loadProgress,
-                            modifier = Modifier.padding(top = GlassSpacing.ItemGap)
-                        ) {
-                            Text(stringResource(R.string.retry))
-                        }
+                        Spacer(Modifier.height(GlassSpacing.ItemGap))
+                        PrimaryButton(
+                            text = stringResource(R.string.retry),
+                            onClick = viewModel::loadProgress
+                        )
                     }
                 }
                 is ProgressUiState.Success -> {
@@ -128,7 +128,7 @@ fun ProgressScreen(
                         }
 
                         item {
-                            SectionTitle(stringResource(R.string.progress_study_chart_title, studyRows.sumOf { it.totalMin }))
+                            SectionHeader(stringResource(R.string.progress_study_chart_title, studyRows.sumOf { it.totalMin }))
                             Text(
                                 stringResource(R.string.progress_study_chart_range),
                                 style = MaterialTheme.typography.bodySmall,
@@ -166,7 +166,7 @@ fun ProgressScreen(
                         }
 
                         item {
-                            SectionTitle(stringResource(R.string.progress_focus_title))
+                            SectionHeader(stringResource(R.string.progress_focus_title))
                             if (data.focusMinutes > 0) {
                                 Text(
                                     stringResource(R.string.progress_focus_value, data.focusMinutes),
@@ -182,7 +182,7 @@ fun ProgressScreen(
                         }
 
                         item {
-                            SectionTitle(stringResource(R.string.progress_quiz_title))
+                            SectionHeader(stringResource(R.string.progress_quiz_title))
                             Text(
                                 if (data.quizAverage > 0) {
                                     stringResource(R.string.progress_quiz_value, data.quizAverage)
@@ -195,7 +195,7 @@ fun ProgressScreen(
                         }
 
                         item {
-                            SectionTitle(stringResource(R.string.progress_mood_title))
+                            SectionHeader(stringResource(R.string.progress_mood_title))
                             Text(
                                 if (data.moodAverage > 0.0) {
                                     stringResource(R.string.progress_mood_value, data.moodAverage)
@@ -207,7 +207,7 @@ fun ProgressScreen(
                             )
                         }
 
-                        item { SectionTitle(stringResource(R.string.progress_streaks_title)) }
+                        item { SectionHeader(stringResource(R.string.progress_streaks_title)) }
                         if (data.streaks.isEmpty()) {
                             item {
                                 Text(
@@ -247,14 +247,5 @@ fun ProgressScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SectionTitle(title: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)) {
-        Spacer(Modifier.height(GlassSpacing.Space4))
-        HorizontalDivider(color = Glass.colors.borderSubtle)
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     }
 }

@@ -7,10 +7,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -63,6 +66,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.clamhustel.R
+import com.example.clamhustel.core.designsystem.glass.GlassTextField
+import com.example.clamhustel.core.designsystem.glass.PrimaryButton
 import com.example.clamhustel.core.designsystem.glass.dockContentPadding
 import com.example.clamhustel.feature.study.data.local.TaskEntity
 import com.example.clamhustel.ui.theme.Glass
@@ -176,7 +181,7 @@ fun TasksScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = dockContentPadding(),
+                    contentPadding = dockContentPadding(hasFab = true),
                     verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space4)
                 ) {
                     items(uiState.tasks, key = { it.localId }) { task ->
@@ -305,19 +310,22 @@ fun TasksScreen(
                 contentColor = MaterialTheme.colorScheme.onSurface
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(GlassSpacing.SectionGap).navigationBarsPadding(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .imePadding()
+                        .navigationBarsPadding()
+                        .padding(GlassSpacing.SectionGap),
                     verticalArrangement = Arrangement.spacedBy(GlassSpacing.ScreenHorizontal)
                 ) {
                     Text(
                         stringResource(if (uiState.editingTask == null) R.string.task_add_title else R.string.task_edit_title),
                         style = MaterialTheme.typography.titleLarge
                     )
-                    OutlinedTextField(
+                    GlassTextField(
                         value = uiState.title,
                         onValueChange = viewModel::onTitleChange,
-                        label = { Text(stringResource(R.string.task_title)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = GlassShapes.Button
+                        label = stringResource(R.string.task_title)
                     )
                     Text(stringResource(R.string.study_subject_label), style = MaterialTheme.typography.bodyMedium)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)) {
@@ -357,13 +365,11 @@ fun TasksScreen(
                         valueRange = 10f..120f,
                         steps = 11
                     )
-                    Button(
+                    PrimaryButton(
+                        text = stringResource(R.string.save_task),
                         onClick = viewModel::saveTask,
-                        modifier = Modifier.fillMaxWidth(),
                         enabled = uiState.title.isNotBlank()
-                    ) {
-                        Text(stringResource(R.string.save_task))
-                    }
+                    )
                     Spacer(Modifier.height(GlassSpacing.ScreenHorizontal))
                 }
             }

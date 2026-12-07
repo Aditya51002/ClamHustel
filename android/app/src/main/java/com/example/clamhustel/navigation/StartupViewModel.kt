@@ -34,22 +34,23 @@ class StartupViewModel @Inject constructor(
     private fun determineStartDestination() {
         viewModelScope.launch {
             val token = tokenManager.getAccessToken()
-            if (token.isNullOrBlank()) {
-                startDestination = "auth_graph"
+            val refreshToken = tokenManager.getRefreshToken()
+            if (token.isNullOrBlank() && refreshToken.isNullOrBlank()) {
+                startDestination = AppRoutes.Auth
             } else {
                 val onboardingDone = userPreferencesManager.onboardingCompletedFlow.first()
                 if (!onboardingDone) {
-                    startDestination = "onboarding"
+                    startDestination = AppRoutes.Onboarding
                 } else {
                     when (val profileResult = wellnessRepository.getLearningProfile()) {
                         is Result.Success -> {
-                            startDestination = "main_graph"
+                            startDestination = AppRoutes.Main
                         }
                         is Result.Error -> {
-                            startDestination = if (tokenManager.getAccessToken().isNullOrBlank()) {
-                                "auth_graph"
-                            } else {
-                                "onboarding"
+                            startDestination = when {
+                                tokenManager.getAccessToken().isNullOrBlank() -> AppRoutes.Auth
+                                profileResult.code == "NOT_FOUND" -> AppRoutes.Onboarding
+                                else -> AppRoutes.Main
                             }
                         }
                     }

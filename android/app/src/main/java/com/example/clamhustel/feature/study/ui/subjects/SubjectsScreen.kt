@@ -7,10 +7,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,9 +44,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.clamhustel.R
+import com.example.clamhustel.core.designsystem.glass.GlassTextField
+import com.example.clamhustel.core.designsystem.glass.PrimaryButton
 import com.example.clamhustel.core.designsystem.glass.dockContentPadding
 import com.example.clamhustel.ui.theme.Glass
 import com.example.clamhustel.ui.theme.GlassShapes
@@ -89,7 +98,7 @@ fun SubjectsScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(horizontal = GlassSpacing.ScreenHorizontal),
-                    contentPadding = dockContentPadding()
+                    contentPadding = dockContentPadding(hasFab = true)
                 ) {
                     items(uiState.subjects, key = { it.localId }) { subject ->
                         val subjectColor = Glass.colors.forToken(subject.color)
@@ -154,19 +163,22 @@ fun SubjectsScreen(
                     contentColor = MaterialTheme.colorScheme.onSurface
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(GlassSpacing.SectionGap).navigationBarsPadding(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .imePadding()
+                            .navigationBarsPadding()
+                            .padding(GlassSpacing.SectionGap),
                         verticalArrangement = Arrangement.spacedBy(GlassSpacing.ScreenHorizontal)
                     ) {
                         Text(
                             stringResource(if (uiState.editingSubject == null) R.string.subject_add else R.string.subject_edit),
                             style = MaterialTheme.typography.titleLarge
                         )
-                        OutlinedTextField(
+                        GlassTextField(
                             value = uiState.name,
                             onValueChange = viewModel::onNameChange,
-                            label = { Text(stringResource(R.string.subject_name)) },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = GlassShapes.Button
+                            label = stringResource(R.string.subject_name)
                         )
                         Text(stringResource(R.string.subject_color), style = MaterialTheme.typography.bodyMedium)
                         Row(
@@ -175,18 +187,23 @@ fun SubjectsScreen(
                         ) {
                             PresetColors.forEach { token ->
                                 val color = Glass.colors.forToken(token)
+                                val isColorSelected = uiState.color == token
                                 Box(
                                     modifier = Modifier.size(GlassSpacing.ControlTarget)
                                         .clip(GlassShapes.Pill)
                                         .background(color)
                                         .then(
-                                            if (uiState.color == token) Modifier.border(
+                                            if (isColorSelected) Modifier.border(
                                                 GlassSpacing.Space3,
                                                 Glass.colors.textPrimary,
                                                 GlassShapes.Pill
                                             ) else Modifier
                                         )
-                                        .clickable { viewModel.onColorChange(token) }
+                                        .semantics {
+                                            contentDescription = "Subject color $token"
+                                            selected = isColorSelected
+                                        }
+                                        .clickable(role = Role.RadioButton) { viewModel.onColorChange(token) }
                                 )
                             }
                         }
@@ -200,13 +217,11 @@ fun SubjectsScreen(
                             valueRange = 1f..5f,
                             steps = 3
                         )
-                        Button(
+                        PrimaryButton(
+                            text = stringResource(R.string.save_subject),
                             onClick = viewModel::saveSubject,
-                            modifier = Modifier.fillMaxWidth(),
                             enabled = uiState.name.isNotBlank()
-                        ) {
-                            Text(stringResource(R.string.save_subject))
-                        }
+                        )
                         Spacer(Modifier.height(GlassSpacing.ScreenHorizontal))
                     }
                 }

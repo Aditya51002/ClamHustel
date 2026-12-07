@@ -13,11 +13,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun OfflineBanner(isConnected: Boolean) {
+fun OfflineBanner(isConnected: Boolean, modifier: Modifier = Modifier) {
     AnimatedVisibility(
         visible = !isConnected,
         enter = slideInVertically(initialOffsetY = { -it }),
-        exit = slideOutVertically(targetOffsetY = { -it })
+        exit = slideOutVertically(targetOffsetY = { -it }),
+        modifier = modifier
     ) {
         Box(
             modifier = Modifier

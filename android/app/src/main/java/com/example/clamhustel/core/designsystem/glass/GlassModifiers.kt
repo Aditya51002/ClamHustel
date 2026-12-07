@@ -33,9 +33,14 @@ val LocalDockVisible = staticCompositionLocalOf { false }
 
 @Composable
 @ReadOnlyComposable
-fun dockContentPadding(existing: PaddingValues = PaddingValues()): PaddingValues {
+fun dockContentPadding(
+    existing: PaddingValues = PaddingValues(),
+    hasFab: Boolean = false
+): PaddingValues {
     val layoutDirection = LocalLayoutDirection.current
-    val clearance = if (LocalDockVisible.current) GlassSpacing.DockClearance else GlassSpacing.Space0
+    // main_graph Scaffold already reserves bottomBar clearance when GlassNavDock is visible;
+    // only add extra bottom clearance when a screen hosts a FAB or needs modest breathing room.
+    val clearance = if (hasFab) GlassSpacing.DockClearance else GlassSpacing.CardPadding
     val left = existing.calculateLeftPadding(layoutDirection)
     val right = existing.calculateRightPadding(layoutDirection)
     return PaddingValues(

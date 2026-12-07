@@ -25,7 +25,7 @@ import com.example.clamhustel.ui.theme.Glass
 @Composable
 fun StudyScreen(
     snackbarHostState: SnackbarHostState,
-    initialRoute: String = "plan",
+    requestedRoute: Pair<String, Int>? = null,
     onNestedRouteChanged: (String?) -> Unit = {}
 ) {
     val studyNavController = rememberNavController()
@@ -43,10 +43,13 @@ fun StudyScreen(
         onNestedRouteChanged(currentRoute)
     }
 
-    LaunchedEffect(initialRoute) {
-        if (currentRoute != null && currentRoute != initialRoute) {
-            studyNavController.navigate(initialRoute) {
+    LaunchedEffect(requestedRoute?.second) {
+        val target = requestedRoute?.first ?: return@LaunchedEffect
+        if (currentRoute != target) {
+            studyNavController.navigate(target) {
+                popUpTo(studyNavController.graph.startDestinationId) { saveState = true }
                 launchSingleTop = true
+                restoreState = true
             }
         }
     }
@@ -88,7 +91,7 @@ fun StudyScreen(
 
         NavHost(
             navController = studyNavController,
-            startDestination = initialRoute,
+            startDestination = requestedRoute?.first ?: "plan",
             modifier = Modifier.weight(1f)
         ) {
             composable("plan") {

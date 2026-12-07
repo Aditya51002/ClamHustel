@@ -21,6 +21,9 @@ class AuthAuthenticator @Inject constructor(
         if (response.request.url.encodedPath.contains("/auth/")) {
             return null
         }
+        if (responseCount(response) >= 2) {
+            return null
+        }
 
         val refreshToken = tokenManager.getRefreshToken()
         if (refreshToken.isNullOrEmpty()) {
@@ -31,9 +34,9 @@ class AuthAuthenticator @Inject constructor(
         synchronized(this) {
             val currentToken = tokenManager.getAccessToken()
 
-            // If the request token is different from the stored token, it might have been refreshed already
+            // If another concurrent request already refreshed the token, retry immediately with the new token.
             val requestToken = response.request.header("Authorization")?.removePrefix("Bearer ")
-            if (requestToken != null && requestToken != currentToken && !currentToken.isNullOrEmpty()) {
+            if (!currentToken.isNullOrEmpty() && requestToken != currentToken) {
                 return response.request.newBuilder()
                     .header("Authorization", "Bearer $currentToken")
                     .build()
@@ -45,22 +48,40 @@ class AuthAuthenticator @Inject constructor(
                     val authApi = authApiProvider.get()
                     val refreshResponse = authApi.refreshSync(RefreshTokenRequest(refreshToken))
 
-                    if (refreshResponse.isSuccessful && refreshResponse.body() != null) {
-                        val body = refreshResponse.body()!!
-                        tokenManager.saveTokens(body.accessToken, body.refreshToken)
+                    when {
+                        refreshResponse.isSuccessful && refreshResponse.body() != null -> {
+                            val body = refreshResponse.body()!!
+                            tokenManager.saveTokens(body.accessToken, body.refreshToken)
 
-                        response.request.newBuilder()
-                            .header("Authorization", "Bearer ${body.accessToken}")
-                            .build()
-                    } else {
-                        tokenManager.notifySessionExpired()
-                        null
+                            response.request.newBuilder()
+                                .header("Authorization", "Bearer ${body.accessToken}")
+                                .build()
+                        }
+                        refreshResponse.code() in setOf(400, 401, 403) -> {
+                            // Only clear stored credentials when the refresh token is explicitly rejected.
+                            tokenManager.notifySessionExpired()
+                            null
+                        }
+                        else -> {
+                            // Preserve credentials on transient 5xx / 429 server failures.
+                            null
+                        }
                     }
-                } catch (e: Exception) {
-                    tokenManager.notifySessionExpired()
+                } catch (_: Exception) {
+                    // Preserve credentials on transient network errors (IOException / timeout).
                     null
                 }
             }
         }
+    }
+
+    private fun responseCount(response: Response): Int {
+        var count = 1
+        var prior = response.priorResponse
+        while (prior != null) {
+            count++
+            prior = prior.priorResponse
+        }
+        return count
     }
 }

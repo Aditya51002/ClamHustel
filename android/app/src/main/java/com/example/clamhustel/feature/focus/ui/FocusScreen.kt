@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
@@ -38,10 +40,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.compose.rememberNavController
 import com.example.clamhustel.core.network.FocusSessionResponse
 import com.example.clamhustel.core.designsystem.glass.FocalCard
 import com.example.clamhustel.core.designsystem.glass.GlassTextField
@@ -57,7 +55,8 @@ import com.example.clamhustel.ui.theme.GlassShapes
 @Composable
 fun FocusScreen(
     viewModel: FocusViewModel = hiltViewModel(),
-    onNestedRouteChanged: (String?) -> Unit = {}
+    onNestedRouteChanged: (String?) -> Unit = {},
+    onNavigateToMood: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
@@ -66,25 +65,14 @@ fun FocusScreen(
 
     val primaryColor = focusThemeColor(currentTheme.primaryColor)
     val backgroundColor = focusThemeColor(currentTheme.backgroundColor)
-    val focusNavController = rememberNavController()
-    val focusEntry by focusNavController.currentBackStackEntryAsState()
-    val focusRoute = focusEntry?.destination?.route
-    val targetRoute = when {
+    val focusRoute = when {
         uiState.showResultScreen -> "focus_result"
         uiState.isRunning && !uiState.isMinimized -> "focus_running"
         else -> "focus_setup"
     }
 
-    LaunchedEffect(targetRoute) {
-        if (focusRoute != null && focusRoute != targetRoute) {
-            focusNavController.navigate(targetRoute) {
-                popUpTo("focus_setup") { inclusive = false }
-                launchSingleTop = true
-            }
-        }
-    }
     LaunchedEffect(focusRoute) {
-        onNestedRouteChanged(focusRoute?.takeUnless { it == "focus_setup" })
+        onNestedRouteChanged(focusRoute.takeUnless { it == "focus_setup" })
     }
     BackHandler(enabled = focusRoute == "focus_running" || focusRoute == "focus_result") {
         when {
@@ -96,12 +84,11 @@ fun FocusScreen(
     }
 
     val isImmersiveFocus = uiState.showResultScreen || (uiState.isRunning && !uiState.isMinimized)
-    val focusContent: @Composable () -> Unit = {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(if (isImmersiveFocus) backgroundColor else Color.Transparent)
-        ) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(if (isImmersiveFocus) backgroundColor else Color.Transparent)
+    ) {
         when {
             uiState.showResultScreen -> {
                 FocusResultScreen(
@@ -110,18 +97,20 @@ fun FocusScreen(
                     backgroundColor = backgroundColor,
                     onLogMood = {
                         viewModel.dismissResultScreen()
+                        onNavigateToMood()
                     },
                     onDone = {
                         viewModel.dismissResultScreen()
                     }
                 )
             }
-            uiState.isRunning -> {
+            uiState.isRunning && !uiState.isMinimized -> {
                 FocusRunningScreen(
                     uiState = uiState,
                     primaryColor = primaryColor,
                     onPause = { viewModel.pauseSession(context) },
                     onResume = { viewModel.resumeSession(context) },
+                    onMinimize = { viewModel.minimizePausedSession(context) },
                     onEnd = { viewModel.requestEndSession(context) },
                     onConfirmStrictEnd = { viewModel.confirmStrictEnd(context) },
                     onDismissCooldown = { viewModel.dismissCooldown() }
@@ -150,6 +139,13 @@ fun FocusScreen(
                                 text = stringResource(R.string.focus_resume_minimized),
                                 onClick = { viewModel.resumeSession(context) }
                             )
+                            Spacer(modifier = Modifier.height(GlassSpacing.Space8))
+                            TextButton(
+                                onClick = { viewModel.requestEndSession(context) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(stringResource(R.string.end_session), color = MaterialTheme.colorScheme.error)
+                            }
                         }
                     } else {
                     val presetMinutes = listOf(15, 25, 45, 60)
@@ -417,17 +413,6 @@ fun FocusScreen(
         }
     }
     }
-    }
-
-    NavHost(
-        navController = focusNavController,
-        startDestination = "focus_setup",
-        modifier = Modifier.fillMaxSize()
-    ) {
-        listOf("focus_setup", "focus_running", "focus_result").forEach { route ->
-            composable(route) { focusContent() }
-        }
-    }
 
     if (uiState.showPermissionWizard) {
         PermissionWizardDialog(
@@ -481,6 +466,9 @@ fun PermissionWizardDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         title = { Text(titles[step]) },
         text = {
             Column {
@@ -540,6 +528,9 @@ fun AppPickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         title = { Text(stringResource(R.string.select_apps_to_block)) },
         text = {
             Column(modifier = Modifier.height(GlassSpacing.Space400)) {
@@ -550,7 +541,7 @@ fun AppPickerDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(GlassSpacing.Space8))
-                LazyColumn(modifier = Modifier.weight(1f), contentPadding = dockContentPadding()) {
+                LazyColumn(modifier = Modifier.weight(1f)) {
                     items(filteredApps) { app ->
                         val pkg = app.packageName
                         val label = app.loadLabel(pm).toString()
@@ -596,6 +587,7 @@ fun FocusRunningScreen(
     primaryColor: Color,
     onPause: () -> Unit,
     onResume: () -> Unit,
+    onMinimize: () -> Unit = {},
     onEnd: () -> Unit,
     onConfirmStrictEnd: () -> Unit,
     onDismissCooldown: () -> Unit
@@ -611,6 +603,9 @@ fun FocusRunningScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
             .padding(GlassSpacing.SectionGap),
         contentAlignment = Alignment.Center
     ) {
@@ -721,6 +716,13 @@ fun FocusRunningScreen(
                     Text(stringResource(R.string.end_session))
                 }
             }
+
+            if (uiState.activeTab != "Deep Focus" || !uiState.isStrict) {
+                Spacer(modifier = Modifier.height(GlassSpacing.ItemGap))
+                TextButton(onClick = onMinimize) {
+                    Text("Minimize timer", color = Glass.colors.textSecondary)
+                }
+            }
         }
 
         if (uiState.requiresCooldown) {
@@ -728,6 +730,9 @@ fun FocusRunningScreen(
             val confirmationPhrase = stringResource(R.string.type_i_am_focused)
             AlertDialog(
                 onDismissRequest = onDismissCooldown,
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                titleContentColor = MaterialTheme.colorScheme.onSurface,
+                textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 title = { Text(stringResource(R.string.end_strict_session_title)) },
                 text = {
                     Column {
@@ -775,6 +780,9 @@ fun FocusResultScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(backgroundColor)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
             .padding(GlassSpacing.SectionGap),
         contentAlignment = Alignment.Center
     ) {

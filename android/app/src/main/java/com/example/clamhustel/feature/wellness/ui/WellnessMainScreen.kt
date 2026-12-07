@@ -41,8 +41,9 @@ import com.example.clamhustel.feature.wellness.ui.support.SupportScreen
 @Composable
 fun WellnessMainScreen(
     snackbarHostState: SnackbarHostState,
-    initialRoute: String = "wellness_home",
+    requestedRoute: Pair<String, Int>? = null,
     onNavigateToTab: (String) -> Unit = {},
+    onNavigateToLearningProfile: () -> Unit = {},
     onNestedRouteChanged: (String?) -> Unit = {}
 ) {
     val wellnessNavController = rememberNavController()
@@ -50,15 +51,11 @@ fun WellnessMainScreen(
     val journalViewModel: JournalViewModel = hiltViewModel()
     val currentEntry by wellnessNavController.currentBackStackEntryAsState()
     val currentRoute = currentEntry?.destination?.route
-    var selectedTab by remember(initialRoute) {
-        mutableIntStateOf(
-            listOf("wellness_home", "mood", "journal", "insights", "tools")
-                .indexOf(initialRoute.takeUnless { it == "assistant" } ?: "wellness_home")
-                .coerceAtLeast(0)
-        )
-    }
-    val startRoute = initialRoute.takeUnless { it == "assistant" } ?: "wellness_home"
     val tabRoutes = listOf("wellness_home", "mood", "journal", "insights", "tools")
+    val startRoute = requestedRoute?.first ?: "wellness_home"
+    var selectedTab by remember {
+        mutableIntStateOf(tabRoutes.indexOf(startRoute).coerceAtLeast(0))
+    }
 
     val tabs = listOf(
         Triple("wellness_home", stringResource(R.string.wellness_tab_home), Icons.Default.Favorite),
@@ -74,11 +71,15 @@ fun WellnessMainScreen(
         if (routeTab >= 0) selectedTab = routeTab
     }
 
-    LaunchedEffect(initialRoute) {
-        if (currentRoute != null && currentRoute != startRoute) {
-            selectedTab = tabRoutes.indexOf(startRoute).coerceAtLeast(0)
-            wellnessNavController.navigate(startRoute) {
+    LaunchedEffect(requestedRoute?.second) {
+        val target = requestedRoute?.first ?: return@LaunchedEffect
+        val tabIndex = tabRoutes.indexOf(target)
+        if (tabIndex >= 0) selectedTab = tabIndex
+        if (currentRoute != target) {
+            wellnessNavController.navigate(target) {
+                popUpTo(wellnessNavController.graph.startDestinationId) { saveState = true }
                 launchSingleTop = true
+                restoreState = true
             }
         }
     }
@@ -247,7 +248,7 @@ fun WellnessMainScreen(
                         stringResource(R.string.wellness_tool_profile),
                         stringResource(R.string.wellness_tool_profile_subtitle),
                         Icons.Default.Person
-                    ) { wellnessNavController.navigate("profile") }
+                    ) { onNavigateToLearningProfile() }
                     FeatureRow(
                         stringResource(R.string.wellness_tool_support),
                         stringResource(R.string.wellness_tool_support_subtitle),
@@ -258,7 +259,6 @@ fun WellnessMainScreen(
             composable("stress") { StressScreen(snackbarHostState = snackbarHostState) }
             composable("breathing") { BreathingScreen(onFinish = { wellnessNavController.popBackStack() }) }
             composable("grounding") { GroundingScreen(onComplete = { wellnessNavController.popBackStack() }) }
-            composable("profile") { LearningProfileScreen(snackbarHostState = snackbarHostState) }
             composable("support") { SupportScreen() }
         }
     }

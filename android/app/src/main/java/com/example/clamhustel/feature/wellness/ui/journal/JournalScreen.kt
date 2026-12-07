@@ -15,9 +15,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.clamhustel.R
 import com.example.clamhustel.core.designsystem.glass.dockContentPadding
+import com.example.clamhustel.core.designsystem.glass.glassOutlinedTextFieldColors
+import com.example.clamhustel.core.designsystem.glass.glassTopAppBarColors
 import com.example.clamhustel.core.designsystem.state.StateContainer
 import com.example.clamhustel.feature.wellness.data.local.JournalEntity
 import com.example.clamhustel.ui.theme.Glass
+import com.example.clamhustel.ui.theme.GlassShapes
 import com.example.clamhustel.ui.theme.GlassSpacing
 import kotlinx.coroutines.flow.collectLatest
 import java.text.SimpleDateFormat
@@ -72,18 +75,16 @@ fun JournalScreen(
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Glass.colors.canvas,
-                    titleContentColor = Glass.colors.textPrimary,
-                    navigationIconContentColor = Glass.colors.textPrimary
-                )
+                colors = glassTopAppBarColors()
             )
             OutlinedTextField(
                 value = editorState.title,
                 onValueChange = viewModel::onTitleChange,
                 label = { Text(stringResource(R.string.journal_title_optional)) },
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+                singleLine = true,
+                shape = GlassShapes.Button,
+                colors = glassOutlinedTextFieldColors()
             )
             Spacer(Modifier.height(GlassSpacing.Space8))
             OutlinedTextField(
@@ -92,7 +93,9 @@ fun JournalScreen(
                 label = { Text(stringResource(R.string.journal_body_hint)) },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 minLines = 5,
-                maxLines = 12
+                maxLines = 12,
+                shape = GlassShapes.Button,
+                colors = glassOutlinedTextFieldColors()
             )
             Row(
                 modifier = Modifier

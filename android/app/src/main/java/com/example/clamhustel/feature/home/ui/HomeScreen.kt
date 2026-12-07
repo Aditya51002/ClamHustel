@@ -2,42 +2,51 @@ package com.example.clamhustel.feature.home.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Button
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.clamhustel.R
 import com.example.clamhustel.core.designsystem.glass.FeatureRow
 import com.example.clamhustel.core.designsystem.glass.FocalCard
+import com.example.clamhustel.core.designsystem.glass.GlassLevel
 import com.example.clamhustel.core.designsystem.glass.PrimaryButton
 import com.example.clamhustel.core.designsystem.glass.ProgressBar
 import com.example.clamhustel.core.designsystem.glass.SectionHeader
 import com.example.clamhustel.core.designsystem.glass.dockContentPadding
+import com.example.clamhustel.core.designsystem.glass.glassSurface
+import com.example.clamhustel.core.designsystem.glass.pressable
 import com.example.clamhustel.core.network.StudySessionDto
 import com.example.clamhustel.core.network.TaskDto
 import com.example.clamhustel.ui.theme.Glass
@@ -48,6 +57,42 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+sealed interface HomePrimaryFocus {
+    data class ActiveSession(val session: StudySessionDto) : HomePrimaryFocus
+    data class UpcomingSession(val session: StudySessionDto) : HomePrimaryFocus
+    data class PendingTask(val task: TaskDto) : HomePrimaryFocus
+    data object EmptyDay : HomePrimaryFocus
+}
+
+fun resolveHomePrimaryFocus(
+    schedules: List<StudySessionDto>,
+    tasks: List<TaskDto>,
+    nowMinutes: Int
+): HomePrimaryFocus {
+    val openSessions = schedules.filter { it.done != true && it.completed != true }
+    val activeSession = openSessions
+        .filter { session ->
+            val start = session.startMin ?: return@filter false
+            val end = start + session.durationMin
+            start <= nowMinutes && end > nowMinutes
+        }
+        .minByOrNull { it.startMin ?: Int.MAX_VALUE }
+    if (activeSession != null) return HomePrimaryFocus.ActiveSession(activeSession)
+
+    val upcomingSession = openSessions
+        .filter { it.startMin == null || it.startMin > nowMinutes }
+        .minByOrNull { it.startMin ?: Int.MAX_VALUE }
+    if (upcomingSession != null) return HomePrimaryFocus.UpcomingSession(upcomingSession)
+
+    val pendingTask = tasks
+        .filter { it.status != "done" }
+        .minWithOrNull(compareBy<TaskDto> { it.dueAt == null }.thenBy { it.dueAt })
+    if (pendingTask != null) return HomePrimaryFocus.PendingTask(pendingTask)
+
+    return HomePrimaryFocus.EmptyDay
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     onNavigateToProgress: () -> Unit = {},
@@ -70,10 +115,14 @@ fun HomeScreen(
     val userName = (userState as? SectionState.Success)?.data?.name
         ?: stringResource(R.string.home_default_name)
     val today = LocalDate.now()
+    val nowMinutes = LocalTime.now().let { it.hour * 60 + it.minute }
 
     if (celebratedLevel != null) {
         AlertDialog(
             onDismissRequest = { viewModel.dismissCelebration() },
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             title = { Text(stringResource(R.string.level_up_title)) },
             text = { Text(stringResource(R.string.level_up_message, celebratedLevel ?: 1)) },
             confirmButton = {
@@ -89,52 +138,74 @@ fun HomeScreen(
         contentPadding = dockContentPadding(),
         verticalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)
     ) {
+        // A. Daily overview: greeting, date, streak, daily study progress
         item {
             val dateLabel = today.format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.getDefault()))
             val overview = (overviewState as? SectionState.Success)?.data
             val streak = overview?.streaks?.find { it.activity == "study" }?.currentStreak ?: 0
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = GlassSpacing.ItemGap),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = GlassSpacing.Space8),
+                verticalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.home_greeting, userName),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(dateLabel, style = MaterialTheme.typography.bodySmall, color = Glass.colors.textSecondary)
-                }
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space4)) {
-                    if (overview != null) {
-                        QuietBadge(
-                            text = stringResource(R.string.home_level_format, overview.level),
-                            icon = Icons.Default.Star
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.home_greeting, userName),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = Glass.colors.textPrimary
                         )
+                        Text(dateLabel, style = MaterialTheme.typography.bodySmall, color = Glass.colors.textSecondary)
+                    }
+                    if (overview != null) {
                         QuietBadge(
                             text = stringResource(R.string.home_streak_format, streak),
                             icon = Icons.Default.CheckCircle
                         )
                     }
                 }
+
+                when (val goalState = dailyGoalState) {
+                    is SectionState.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    is SectionState.Error -> ErrorRow(goalState.message, viewModel::loadDailyGoal)
+                    is SectionState.Success -> {
+                        val goal = goalState.data
+                        Column(verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space4)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    stringResource(R.string.home_daily_goal),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Glass.colors.textSecondary
+                                )
+                                Text(
+                                    stringResource(R.string.home_goal_progress_format, goal.achievedMin, goal.targetMin),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Glass.colors.textPrimary
+                                )
+                            }
+                            ProgressBar(
+                                progress = if (goal.targetMin > 0) goal.achievedMin.toFloat() / goal.targetMin else 0f
+                            )
+                        }
+                    }
+                }
             }
         }
 
+        // B. Adaptive primary action card
         item {
             val data = (scheduleTasksState as? SectionState.Success)?.data
-            val nextSession = data?.schedules
-                ?.filter { it.done != true && it.completed != true }
-                ?.filter { it.startMin == null || it.startMin >= LocalTime.now().let { time -> time.hour * 60 + time.minute } }
-                ?.minByOrNull { it.startMin ?: Int.MAX_VALUE }
-            val nextTask = if (nextSession == null) {
-                data?.tasks
-                    ?.filter { it.status != "done" }
-                    ?.minWithOrNull(compareBy<TaskDto> { it.dueAt == null }.thenBy { it.dueAt })
-            } else null
+            val primaryFocus = data?.let { resolveHomePrimaryFocus(it.schedules, it.tasks, nowMinutes) }
+                ?: HomePrimaryFocus.EmptyDay
 
             FocalCard {
-                val hasUpcoming = nextSession != null || nextTask != null
                 when (val state = scheduleTasksState) {
                     is SectionState.Loading -> {
                         Text(stringResource(R.string.home_next_up), style = MaterialTheme.typography.titleMedium)
@@ -145,71 +216,100 @@ fun HomeScreen(
                         Text(stringResource(R.string.home_next_up), style = MaterialTheme.typography.titleMedium)
                         ErrorRow(state.message, viewModel::loadScheduleTasks)
                     }
-                    is SectionState.Success -> when {
-                        nextSession != null -> {
-                            Text(stringResource(R.string.home_next_session), style = MaterialTheme.typography.labelLarge, color = Glass.colors.accentAlt)
-                            Spacer(Modifier.height(GlassSpacing.Space4))
-                            Text(
-                                sessionTitle(nextSession, data.tasks),
-                                style = MaterialTheme.typography.titleLarge,
-                                color = Glass.colors.textPrimary
-                            )
-                            Text(
-                                sessionSubtitle(nextSession),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Glass.colors.textSecondary
-                            )
-                        }
-                        nextTask != null -> {
-                            Text(stringResource(R.string.home_next_task), style = MaterialTheme.typography.labelLarge, color = Glass.colors.accentAlt)
-                            Spacer(Modifier.height(GlassSpacing.Space4))
-                            Text(nextTask.title, style = MaterialTheme.typography.titleLarge, color = Glass.colors.textPrimary)
-                            Text(
-                                stringResource(R.string.home_task_estimate_format, nextTask.estimatedMin),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Glass.colors.textSecondary
-                            )
-                        }
-                        else -> {
-                            Text(stringResource(R.string.home_plan_day_title), style = MaterialTheme.typography.titleLarge, color = Glass.colors.textPrimary)
-                            Spacer(Modifier.height(GlassSpacing.Space4))
-                            Text(stringResource(R.string.home_plan_day_message), style = MaterialTheme.typography.bodyMedium, color = Glass.colors.textSecondary)
+                    is SectionState.Success -> {
+                        when (primaryFocus) {
+                            is HomePrimaryFocus.ActiveSession -> {
+                                Text("Active session", style = MaterialTheme.typography.labelLarge, color = Glass.colors.accentAlt)
+                                Spacer(Modifier.height(GlassSpacing.Space4))
+                                Text(
+                                    sessionTitle(primaryFocus.session, state.data.tasks),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = Glass.colors.textPrimary
+                                )
+                                Text(
+                                    sessionSubtitle(primaryFocus.session),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Glass.colors.textSecondary
+                                )
+                                Spacer(Modifier.height(GlassSpacing.ItemGap))
+                                PrimaryButton(text = "Resume active session", onClick = onStartFocus)
+                            }
+                            is HomePrimaryFocus.UpcomingSession -> {
+                                Text(stringResource(R.string.home_next_session), style = MaterialTheme.typography.labelLarge, color = Glass.colors.accentAlt)
+                                Spacer(Modifier.height(GlassSpacing.Space4))
+                                Text(
+                                    sessionTitle(primaryFocus.session, state.data.tasks),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = Glass.colors.textPrimary
+                                )
+                                Text(
+                                    sessionSubtitle(primaryFocus.session),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Glass.colors.textSecondary
+                                )
+                                Spacer(Modifier.height(GlassSpacing.ItemGap))
+                                PrimaryButton(text = stringResource(R.string.home_start_focus), onClick = onStartFocus)
+                            }
+                            is HomePrimaryFocus.PendingTask -> {
+                                Text(stringResource(R.string.home_next_task), style = MaterialTheme.typography.labelLarge, color = Glass.colors.accentAlt)
+                                Spacer(Modifier.height(GlassSpacing.Space4))
+                                Text(
+                                    primaryFocus.task.title,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = Glass.colors.textPrimary
+                                )
+                                Text(
+                                    stringResource(R.string.home_task_estimate_format, primaryFocus.task.estimatedMin),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Glass.colors.textSecondary
+                                )
+                                Spacer(Modifier.height(GlassSpacing.ItemGap))
+                                PrimaryButton(text = "Start pending task", onClick = onStartFocus)
+                            }
+                            HomePrimaryFocus.EmptyDay -> {
+                                Text(stringResource(R.string.home_plan_day_title), style = MaterialTheme.typography.titleLarge, color = Glass.colors.textPrimary)
+                                Spacer(Modifier.height(GlassSpacing.Space4))
+                                Text(stringResource(R.string.home_plan_day_message), style = MaterialTheme.typography.bodyMedium, color = Glass.colors.textSecondary)
+                                Spacer(Modifier.height(GlassSpacing.ItemGap))
+                                PrimaryButton(text = stringResource(R.string.home_plan_with_ai), onClick = onPlanWithAi)
+                            }
                         }
                     }
                 }
-                Spacer(Modifier.height(GlassSpacing.ItemGap))
-                PrimaryButton(
-                    text = if (hasUpcoming) {
-                        stringResource(R.string.home_start_focus)
-                    } else {
-                        stringResource(R.string.home_plan_with_ai)
-                    },
-                    onClick = if (hasUpcoming) onStartFocus else onPlanWithAi
+            }
+        }
+
+        // C. Quick actions
+        item {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space8),
+                verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
+            ) {
+                QuickActionChip(
+                    label = "Assistant",
+                    icon = Icons.Default.Star,
+                    onClick = onNavigateToAssistant
+                )
+                QuickActionChip(
+                    label = "Planner",
+                    icon = Icons.Default.DateRange,
+                    onClick = onNavigateToStudy
+                )
+                QuickActionChip(
+                    label = "Focus",
+                    icon = Icons.Default.PlayArrow,
+                    onClick = onStartFocus
+                )
+                QuickActionChip(
+                    label = "Mood",
+                    icon = Icons.Default.Favorite,
+                    onClick = onNavigateToMood
                 )
             }
         }
 
-        item {
-            SectionHeader(stringResource(R.string.home_daily_goal))
-            Spacer(Modifier.height(GlassSpacing.Space8))
-            when (val state = dailyGoalState) {
-                is SectionState.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                is SectionState.Error -> ErrorRow(state.message, viewModel::loadDailyGoal)
-                is SectionState.Success -> {
-                    val goal = state.data
-                    ProgressBar(
-                        progress = if (goal.targetMin > 0) goal.achievedMin.toFloat() / goal.targetMin else 0f
-                    )
-                    Spacer(Modifier.height(GlassSpacing.Space4))
-                    Text(
-                        stringResource(R.string.home_goal_progress_format, goal.achievedMin, goal.targetMin),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Glass.colors.textSecondary
-                    )
-                }
-            }
-        }
-
+        // D. Activity summary: Today's schedule
         item {
             SectionHeader(
                 title = stringResource(R.string.home_today_list),
@@ -231,7 +331,12 @@ fun HomeScreen(
                         }
                         .take(3)
                     if (sessions.isEmpty() && tasks.isEmpty()) {
-                        Text(stringResource(R.string.home_today_empty), style = MaterialTheme.typography.bodyMedium, color = Glass.colors.textSecondary)
+                        Text(
+                            stringResource(R.string.home_today_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Glass.colors.textSecondary,
+                            modifier = Modifier.padding(vertical = GlassSpacing.Space8)
+                        )
                     } else {
                         sessions.forEach { session ->
                             FeatureRow(
@@ -254,8 +359,9 @@ fun HomeScreen(
             }
         }
 
+        // Recent wellness & AI insight
         item {
-            SectionHeader(stringResource(R.string.home_mood_title))
+            SectionHeader(title = stringResource(R.string.home_mood_title))
             when (val state = wellnessState) {
                 is SectionState.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 is SectionState.Error -> ErrorRow(state.message, viewModel::loadWellness)
@@ -278,22 +384,11 @@ fun HomeScreen(
                     )
                 }
             }
-            FeatureRow(
-                title = stringResource(R.string.wellness_talk_to_assistant),
-                subtitle = stringResource(R.string.wellness_talk_to_assistant_subtitle),
-                icon = Icons.Default.Star,
-                onClick = onNavigateToAssistant
-            )
-        }
-
-        item {
-            SectionHeader(stringResource(R.string.home_ai_tip_title))
             when (val state = insightsState) {
                 is SectionState.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 is SectionState.Error -> ErrorRow(state.message, viewModel::loadInsights)
                 is SectionState.Success -> {
-                    val tip = state.data.recommendations.firstOrNull()?.text
-                        ?: state.data.summary
+                    val tip = state.data.recommendations.firstOrNull()?.text ?: state.data.summary
                     FeatureRow(
                         title = stringResource(R.string.home_ai_tip_label),
                         subtitle = tip,
@@ -304,8 +399,9 @@ fun HomeScreen(
             }
         }
 
+        // Weekly progress
         item {
-            SectionHeader(stringResource(R.string.home_your_progress))
+            SectionHeader(title = stringResource(R.string.home_your_progress))
             FeatureRow(
                 title = stringResource(R.string.progress),
                 subtitle = stringResource(R.string.home_progress_subtitle),
@@ -323,14 +419,44 @@ fun HomeScreen(
 }
 
 @Composable
-private fun QuietBadge(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+private fun QuickActionChip(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = Glass.colors
+    Column(
+        modifier = modifier
+            .heightIn(min = GlassSpacing.RowMinHeight)
+            .glassSurface(GlassLevel.Quiet, GlassShapes.Button)
+            .pressable(onClick = onClick)
+            .padding(horizontal = GlassSpacing.Space8, vertical = GlassSpacing.Space8),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = colors.accentAlt, modifier = Modifier.size(GlassSpacing.IconSize))
+        Spacer(Modifier.height(GlassSpacing.Space4))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.textPrimary,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun QuietBadge(text: String, icon: ImageVector) {
     Surface(color = Glass.colors.surfaceQuiet, shape = GlassShapes.Pill) {
         Row(
             modifier = Modifier.padding(horizontal = GlassSpacing.Space8, vertical = GlassSpacing.Space4),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space4)
         ) {
-            androidx.compose.material3.Icon(
+            Icon(
                 icon,
                 contentDescription = null,
                 tint = Glass.colors.accentMuted,
@@ -351,14 +477,13 @@ private fun sessionTitle(session: StudySessionDto, tasks: List<TaskDto>): String
 @Composable
 private fun sessionSubtitle(session: StudySessionDto): String {
     val startMin = session.startMin
-    val time = if (startMin != null) {
+    return if (startMin != null) {
         val hour = startMin / 60
         val minute = startMin % 60
         stringResource(R.string.home_session_time_format, hour, minute, session.durationMin)
     } else {
         stringResource(R.string.home_session_duration_format, session.durationMin)
     }
-    return time
 }
 
 @Composable

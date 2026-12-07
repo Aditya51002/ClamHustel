@@ -119,6 +119,9 @@ fun ProfileScreen(
     if (showLogoutDialog) {
         AlertDialog(
             onDismissRequest = { showLogoutDialog = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             title = { Text(stringResource(R.string.log_out)) },
             text = { Text(stringResource(R.string.logout_confirmation)) },
             confirmButton = {
@@ -143,6 +146,9 @@ fun ProfileScreen(
                 showDeleteDialog = false
                 deleteConfirmText = ""
             },
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             title = { Text(stringResource(R.string.delete_account)) },
             text = {
                 Column {

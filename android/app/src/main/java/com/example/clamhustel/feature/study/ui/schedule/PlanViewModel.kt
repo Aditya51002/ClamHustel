@@ -85,8 +85,8 @@ class PlanViewModel @Inject constructor(
         val newStart = state.startMin
         val newEnd = state.startMin + state.durationMin
 
-        // Check overlap
-        val hasOverlap = state.sessions.any { s ->
+        // Check overlap against the active day's combined sessions
+        val hasOverlap = uiState.value.sessions.any { s ->
             val sStart = s.startMin
             val sEnd = s.startMin + s.durationMin
             !(newEnd <= sStart || newStart >= sEnd)

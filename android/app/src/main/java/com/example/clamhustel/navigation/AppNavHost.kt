@@ -4,9 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.AnimatedVisibility
@@ -65,7 +68,7 @@ fun AppNavHost(
 
     LaunchedEffect(tokenManager) {
         tokenManager.sessionExpiredEvents.collect {
-            navController.navigate("auth_graph") {
+            navController.navigate(AppRoutes.Auth) {
                 popUpTo(0) { inclusive = true }
                 launchSingleTop = true
             }
@@ -84,43 +87,39 @@ fun AppNavHost(
                 radiusScale = 1.4f
             )
     ) {
-        Scaffold(
-            containerColor = Color.Transparent,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            topBar = {
-                Column {
-                    OfflineBanner(isConnected = isConnected)
-                }
-            }
-        ) { innerPadding ->
+        Column(modifier = Modifier.fillMaxSize()) {
+            OfflineBanner(
+                isConnected = isConnected,
+                modifier = Modifier.statusBarsPadding()
+            )
             NavHost(
                 navController = navController,
                 startDestination = startDestination,
-                modifier = Modifier.padding(innerPadding).fillMaxSize(),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
                 enterTransition = { fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 24 } },
                 exitTransition = { fadeOut(tween(180)) },
                 popEnterTransition = { fadeIn(tween(220)) },
                 popExitTransition = { fadeOut(tween(180)) + slideOutVertically(tween(180)) { it / 24 } }
             ) {
-            composable("auth_graph") {
+            composable(AppRoutes.Auth) {
                 LoginScreen(
                     onNavigateToMain = {
-                        navController.navigate("main_graph") {
-                            popUpTo("auth_graph") { inclusive = true }
+                        navController.navigate(AppRoutes.Main) {
+                            popUpTo(AppRoutes.Auth) { inclusive = true }
                         }
                     },
                     onNavigateToRegister = {
-                        navController.navigate("register")
+                        navController.navigate(AppRoutes.Register)
                     },
                     snackbarHostState = snackbarHostState
                 )
             }
 
-            composable("register") {
+            composable(AppRoutes.Register) {
                 RegisterScreen(
                     onNavigateToMain = {
-                        navController.navigate("main_graph") {
-                            popUpTo("auth_graph") { inclusive = true }
+                        navController.navigate(AppRoutes.Main) {
+                            popUpTo(AppRoutes.Auth) { inclusive = true }
                         }
                     },
                     onNavigateToLogin = {
@@ -130,23 +129,24 @@ fun AppNavHost(
                 )
             }
 
-            composable("onboarding") {
+            composable(AppRoutes.Onboarding) {
                 OnboardingScreen(
                     onNavigateToHome = {
-                        navController.navigate("main_graph") {
-                            popUpTo("onboarding") { inclusive = true }
+                        navController.navigate(AppRoutes.Main) {
+                            popUpTo(AppRoutes.Onboarding) { inclusive = true }
                         }
                     }
                 )
             }
 
-            composable("main_graph") {
+            composable(AppRoutes.Main) {
                 val mainNavController = androidx.navigation.compose.rememberNavController()
                 val mainEntry by mainNavController.currentBackStackEntryAsState()
                 val mainRoute = mainEntry?.destination?.route
                 var nestedRoute by remember { mutableStateOf<String?>(null) }
-                var wellnessStartDestination by remember { mutableStateOf("wellness_home") }
-                var studyStartDestination by remember { mutableStateOf("plan") }
+                var routeNonce by remember { mutableIntStateOf(0) }
+                var studyRouteRequest by remember { mutableStateOf<Pair<String, Int>?>(null) }
+                var wellnessRouteRequest by remember { mutableStateOf<Pair<String, Int>?>(null) }
                 val selectedIndex = bottomNavItems.indexOfFirst { it.route == mainRoute }
                 val showDock = shouldShowGlobalDock(mainRoute, nestedRoute)
                 val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -159,13 +159,39 @@ fun AppNavHost(
                     ) {
                         nestedRoute = null
                     }
-                    if (mainRoute != Screen.Study.route) studyStartDestination = "plan"
-                    if (mainRoute != Screen.Wellness.route) wellnessStartDestination = "wellness_home"
                 }
 
-                val navigateFromDrawer: (() -> Unit) -> Unit = { action ->
+                fun navigateTopLevel(route: String) {
+                    mainNavController.navigate(route) {
+                        popUpTo(mainNavController.graph.findStartDestination().id) {
+                            saveState = true
+                        }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                }
+
+                fun openPlannerRoute(route: String) {
+                    routeNonce += 1
+                    studyRouteRequest = route to routeNonce
+                    navigateTopLevel(Screen.Study.route)
+                }
+
+                fun openWellnessRoute(route: String) {
+                    routeNonce += 1
+                    wellnessRouteRequest = route to routeNonce
+                    navigateTopLevel(Screen.Wellness.route)
+                }
+
+                val navigateFromDrawer: (DrawerTarget) -> Unit = { target ->
                     scope.launch { drawerState.close() }
-                    action()
+                    when (target) {
+                        is DrawerTarget.MainRoute -> mainNavController.navigate(target.route) {
+                            launchSingleTop = true
+                        }
+                        is DrawerTarget.PlannerRoute -> openPlannerRoute(target.route)
+                        is DrawerTarget.WellnessRoute -> openWellnessRoute(target.route)
+                    }
                 }
 
                 val drawerItemColors = NavigationDrawerItemDefaults.colors(
@@ -176,6 +202,8 @@ fun AppNavHost(
                     selectedIconColor = Glass.colors.accentAlt,
                     unselectedIconColor = Glass.colors.textSecondary
                 )
+
+                val groupedDrawer = remember { drawerDestinations.groupBy { it.category } }
 
                 ModalNavigationDrawer(
                     drawerState = drawerState,
@@ -201,127 +229,18 @@ fun AppNavHost(
                                 )
                                 HorizontalDivider(color = Glass.colors.borderSubtle)
 
-                                DrawerSectionLabel("Learning")
-                                DrawerNavEntry(
-                                    label = "Study Assistant",
-                                    selected = mainRoute == Screen.Wellness.route && nestedRoute == "wellness/assistant",
-                                    colors = drawerItemColors
-                                ) {
-                                    navigateFromDrawer {
-                                        wellnessStartDestination = "wellness/assistant"
-                                        mainNavController.navigate(Screen.Wellness.route) { launchSingleTop = true }
-                                    }
-                                }
-                                DrawerNavEntry(
-                                    label = "Subjects",
-                                    selected = mainRoute == Screen.Study.route && nestedRoute == "subjects",
-                                    colors = drawerItemColors
-                                ) {
-                                    navigateFromDrawer {
-                                        studyStartDestination = "subjects"
-                                        mainNavController.navigate(Screen.Study.route) { launchSingleTop = true }
-                                    }
-                                }
-                                DrawerNavEntry(
-                                    label = "Quizzes",
-                                    selected = mainRoute == Screen.Study.route && nestedRoute == "quizzes",
-                                    colors = drawerItemColors
-                                ) {
-                                    navigateFromDrawer {
-                                        studyStartDestination = "quizzes"
-                                        mainNavController.navigate(Screen.Study.route) { launchSingleTop = true }
-                                    }
-                                }
-
-                                DrawerSectionLabel("Wellness")
-                                DrawerNavEntry(
-                                    label = "Journal",
-                                    selected = mainRoute == Screen.Wellness.route && nestedRoute == "journal",
-                                    colors = drawerItemColors
-                                ) {
-                                    navigateFromDrawer {
-                                        wellnessStartDestination = "journal"
-                                        mainNavController.navigate(Screen.Wellness.route) { launchSingleTop = true }
-                                    }
-                                }
-                                DrawerNavEntry(
-                                    label = "Mood History",
-                                    selected = mainRoute == Screen.Wellness.route && nestedRoute == "mood",
-                                    colors = drawerItemColors
-                                ) {
-                                    navigateFromDrawer {
-                                        wellnessStartDestination = "mood"
-                                        mainNavController.navigate(Screen.Wellness.route) { launchSingleTop = true }
-                                    }
-                                }
-                                DrawerNavEntry(
-                                    label = "Weekly Insights",
-                                    selected = mainRoute == Screen.Wellness.route && nestedRoute == "insights",
-                                    colors = drawerItemColors
-                                ) {
-                                    navigateFromDrawer {
-                                        wellnessStartDestination = "insights"
-                                        mainNavController.navigate(Screen.Wellness.route) { launchSingleTop = true }
-                                    }
-                                }
-                                DrawerNavEntry(
-                                    label = "Wellness Tools",
-                                    selected = mainRoute == Screen.Wellness.route && nestedRoute == "tools",
-                                    colors = drawerItemColors
-                                ) {
-                                    navigateFromDrawer {
-                                        wellnessStartDestination = "tools"
-                                        mainNavController.navigate(Screen.Wellness.route) { launchSingleTop = true }
-                                    }
-                                }
-
-                                DrawerSectionLabel("Progress")
-                                DrawerNavEntry(
-                                    label = "Study Statistics",
-                                    selected = mainRoute == "progress",
-                                    colors = drawerItemColors
-                                ) {
-                                    navigateFromDrawer {
-                                        mainNavController.navigate("progress") { launchSingleTop = true }
-                                    }
-                                }
-                                DrawerNavEntry(
-                                    label = "Challenges & Achievements",
-                                    selected = mainRoute == "challenges",
-                                    colors = drawerItemColors
-                                ) {
-                                    navigateFromDrawer {
-                                        mainNavController.navigate("challenges") { launchSingleTop = true }
-                                    }
-                                }
-
-                                DrawerSectionLabel("Account")
-                                DrawerNavEntry(
-                                    label = "Profile & Settings",
-                                    selected = mainRoute == "profile",
-                                    colors = drawerItemColors
-                                ) {
-                                    navigateFromDrawer {
-                                        mainNavController.navigate("profile") { launchSingleTop = true }
-                                    }
-                                }
-                                DrawerNavEntry(
-                                    label = "Learning Profile",
-                                    selected = mainRoute == "learning_profile",
-                                    colors = drawerItemColors
-                                ) {
-                                    navigateFromDrawer {
-                                        mainNavController.navigate("learning_profile") { launchSingleTop = true }
-                                    }
-                                }
-                                DrawerNavEntry(
-                                    label = "Support & Helplines",
-                                    selected = mainRoute == Screen.Wellness.route && nestedRoute == "support",
-                                    colors = drawerItemColors
-                                ) {
-                                    navigateFromDrawer {
-                                        wellnessStartDestination = "support"
-                                        mainNavController.navigate(Screen.Wellness.route) { launchSingleTop = true }
+                                DrawerCategory.entries.forEach { category ->
+                                    val entries = groupedDrawer[category].orEmpty()
+                                    if (entries.isNotEmpty()) {
+                                        DrawerSectionLabel(category.title)
+                                        entries.forEach { entry ->
+                                            DrawerNavEntry(
+                                                label = entry.label,
+                                                selected = isDrawerDestinationSelected(entry, mainRoute, nestedRoute),
+                                                colors = drawerItemColors,
+                                                onClick = { navigateFromDrawer(entry.target) }
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -338,6 +257,8 @@ fun AppNavHost(
 
                     Scaffold(
                         containerColor = Color.Transparent,
+                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                        snackbarHost = { SnackbarHost(snackbarHostState) },
                         topBar = {
                             if (showDock) {
                                 @OptIn(ExperimentalMaterial3Api::class)
@@ -349,7 +270,9 @@ fun AppNavHost(
                                         }
                                     },
                                     actions = {
-                                        IconButton(onClick = { mainNavController.navigate("profile") { launchSingleTop = true } }) {
+                                        IconButton(onClick = {
+                                            mainNavController.navigate(AppRoutes.Profile) { launchSingleTop = true }
+                                        }) {
                                             Icon(Icons.Default.Person, contentDescription = "Profile and settings")
                                         }
                                     },
@@ -366,15 +289,7 @@ fun AppNavHost(
                                 GlassNavDock(
                                     items = glassNavItems(),
                                     selectedIndex = selectedIndex.coerceAtLeast(0),
-                                    onSelect = { index ->
-                                        mainNavController.navigate(bottomNavItems[index].route) {
-                                            popUpTo(mainNavController.graph.findStartDestination().id) {
-                                                saveState = true
-                                            }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    }
+                                    onSelect = { index -> navigateTopLevel(bottomNavItems[index].route) }
                                 )
                             }
                         }
@@ -391,71 +306,68 @@ fun AppNavHost(
                             ) {
                                 composable(Screen.Home.route) {
                                     HomeScreen(
-                                        onNavigateToProgress = { mainNavController.navigate("progress") },
-                                        onNavigateToChallenges = { mainNavController.navigate("challenges") },
-                                        onStartFocus = { mainNavController.navigate(Screen.Focus.route) },
-                                        onPlanWithAi = {
-                                            studyStartDestination = "ai_preview"
-                                            mainNavController.navigate(Screen.Study.route)
-                                        },
-                                        onNavigateToStudy = { mainNavController.navigate(Screen.Study.route) },
-                                        onNavigateToMood = {
-                                            wellnessStartDestination = "mood"
-                                            mainNavController.navigate(Screen.Wellness.route)
-                                        },
-                                        onNavigateToInsights = {
-                                            wellnessStartDestination = "insights"
-                                            mainNavController.navigate(Screen.Wellness.route)
-                                        },
-                                        onNavigateToAssistant = {
-                                            wellnessStartDestination = "wellness/assistant"
-                                            mainNavController.navigate(Screen.Wellness.route)
-                                        }
+                                        onNavigateToProgress = { mainNavController.navigate(AppRoutes.Progress) { launchSingleTop = true } },
+                                        onNavigateToChallenges = { mainNavController.navigate(AppRoutes.Challenges) { launchSingleTop = true } },
+                                        onStartFocus = { navigateTopLevel(Screen.Focus.route) },
+                                        onPlanWithAi = { openPlannerRoute(AppRoutes.PlannerAiPreview) },
+                                        onNavigateToStudy = { navigateTopLevel(Screen.Study.route) },
+                                        onNavigateToMood = { openWellnessRoute(AppRoutes.WellnessMood) },
+                                        onNavigateToInsights = { openWellnessRoute(AppRoutes.WellnessInsights) },
+                                        onNavigateToAssistant = { openWellnessRoute(AppRoutes.WellnessAssistant) }
                                     )
                                 }
                                 composable(Screen.Study.route) {
                                     StudyScreen(
                                         snackbarHostState = snackbarHostState,
-                                        initialRoute = studyStartDestination,
+                                        requestedRoute = studyRouteRequest,
                                         onNestedRouteChanged = { nestedRoute = it }
                                     )
                                 }
                                 composable(Screen.Focus.route) {
-                                    FocusScreen(onNestedRouteChanged = { nestedRoute = it })
+                                    FocusScreen(
+                                        onNestedRouteChanged = { nestedRoute = it },
+                                        onNavigateToMood = { openWellnessRoute(AppRoutes.WellnessMood) }
+                                    )
                                 }
                                 composable(Screen.Wellness.route) {
                                     WellnessMainScreen(
                                         snackbarHostState = snackbarHostState,
-                                        initialRoute = wellnessStartDestination,
-                                        onNavigateToTab = { route -> mainNavController.navigate(route) },
+                                        requestedRoute = wellnessRouteRequest,
+                                        onNavigateToTab = { route -> navigateTopLevel(route) },
+                                        onNavigateToLearningProfile = {
+                                            mainNavController.navigate(AppRoutes.LearningProfile) { launchSingleTop = true }
+                                        },
                                         onNestedRouteChanged = { nestedRoute = it }
                                     )
                                 }
-                                composable("profile") {
+                                composable(AppRoutes.Profile) {
                                     ProfileScreen(
                                         onBack = { mainNavController.popBackStack() },
                                         onNavigateToLogin = {
-                                            navController.navigate("auth_graph") {
-                                                popUpTo("main_graph") { inclusive = true }
+                                            navController.navigate(AppRoutes.Auth) {
+                                                popUpTo(AppRoutes.Main) { inclusive = true }
                                             }
                                         },
                                         onNavigateToLearningProfile = {
-                                            mainNavController.navigate("learning_profile")
+                                            mainNavController.navigate(AppRoutes.LearningProfile) { launchSingleTop = true }
                                         }
                                     )
                                 }
-                                composable("progress") {
+                                composable(AppRoutes.Progress) {
                                     ProgressScreen(
                                         onBack = { mainNavController.popBackStack() }
                                     )
                                 }
-                                composable("challenges") {
+                                composable(AppRoutes.Challenges) {
                                     ChallengesScreen(
                                         onBack = { mainNavController.popBackStack() }
                                     )
                                 }
-                                composable("learning_profile") {
-                                    LearningProfileScreen(snackbarHostState = snackbarHostState)
+                                composable(AppRoutes.LearningProfile) {
+                                    LearningProfileScreen(
+                                        snackbarHostState = snackbarHostState,
+                                        onBack = { mainNavController.popBackStack() }
+                                    )
                                 }
                             }
                         }

@@ -7,7 +7,9 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import com.example.clamhustel.core.designsystem.component.PullToRefreshBox
 import com.example.clamhustel.core.designsystem.glass.dockContentPadding
+import com.example.clamhustel.core.designsystem.glass.glassOutlinedTextFieldColors
 import com.example.clamhustel.ui.theme.Glass
+import com.example.clamhustel.ui.theme.GlassShapes
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,11 +79,12 @@ fun MoodScreen(
                         color = Glass.colors.textPrimary
                     )
                     Spacer(Modifier.height(GlassSpacing.Space8))
-                    Row(
+                    FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .selectableGroup(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space8),
+                        verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space4)
                     ) {
                         val emojiDescriptions = listOf(
                             R.string.mood_emoji_1,
@@ -130,7 +133,9 @@ fun MoodScreen(
                         onValueChange = viewModel::onNoteChange,
                         label = { Text(stringResource(R.string.mood_note_hint)) },
                         modifier = Modifier.fillMaxWidth(),
-                        maxLines = 3
+                        maxLines = 3,
+                        shape = GlassShapes.Button,
+                        colors = glassOutlinedTextFieldColors()
                     )
                     Spacer(Modifier.height(GlassSpacing.Space8))
                     Button(

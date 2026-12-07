@@ -33,13 +33,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.clamhustel.R
 import com.example.clamhustel.core.designsystem.component.PullToRefreshBox
+import com.example.clamhustel.core.designsystem.glass.PrimaryButton
 import com.example.clamhustel.core.designsystem.glass.ProgressBar
 import com.example.clamhustel.core.designsystem.glass.dockContentPadding
+import com.example.clamhustel.core.designsystem.glass.glassTopAppBarColors
 import com.example.clamhustel.ui.theme.Glass
 import com.example.clamhustel.ui.theme.GlassShapes
 import com.example.clamhustel.ui.theme.GlassSpacing
@@ -57,6 +60,7 @@ fun ChallengesScreen(
     }
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.challenges)) },
@@ -65,11 +69,7 @@ fun ChallengesScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onSurface
-                )
+                colors = glassTopAppBarColors()
             )
         }
     ) { scaffoldPadding ->
@@ -98,9 +98,11 @@ fun ChallengesScreen(
                         verticalArrangement = Arrangement.Center
                     ) {
                         Text(state.message, color = MaterialTheme.colorScheme.error)
-                        Button(onClick = viewModel::loadChallenges) {
-                            Text(stringResource(R.string.retry))
-                        }
+                        Spacer(Modifier.height(GlassSpacing.ItemGap))
+                        PrimaryButton(
+                            text = stringResource(R.string.retry),
+                            onClick = viewModel::loadChallenges
+                        )
                     }
                 }
                 is ChallengesUiState.Success -> {

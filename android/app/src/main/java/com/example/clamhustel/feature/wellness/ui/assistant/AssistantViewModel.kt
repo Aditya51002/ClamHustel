@@ -39,9 +39,7 @@ class AssistantViewModel @Inject constructor(
     private val wellnessRepository: WellnessRepository
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(AssistantUiState(
-        messages = listOf(AssistantMessage(isUser = false, content = "Hi! How can I help you focus and study today?"))
-    ))
+    private val _uiState = MutableStateFlow(AssistantUiState())
     val uiState: StateFlow<AssistantUiState> = _uiState.asStateFlow()
 
     private val _eventFlow = MutableSharedFlow<AssistantEvent>()
@@ -72,8 +70,8 @@ class AssistantViewModel @Inject constructor(
 
     fun sendMessage() {
         val state = _uiState.value
-        val message = state.inputText
-        if (message.isBlank()) return
+        val message = state.inputText.trim()
+        if (message.isBlank() || state.isLoading) return
 
         val userMessage = AssistantMessage(isUser = true, content = message)
         _uiState.update {
@@ -88,6 +86,22 @@ class AssistantViewModel @Inject constructor(
         }
 
         submitMessage(message)
+    }
+
+    fun sendQuickPrompt(prompt: String) {
+        val trimmed = prompt.trim()
+        if (trimmed.isBlank() || _uiState.value.isLoading) return
+        val userMessage = AssistantMessage(isUser = true, content = trimmed)
+        _uiState.update {
+            it.copy(
+                isLoading = true,
+                messages = it.messages + userMessage,
+                suggestedActions = emptyList(),
+                aiTimeout = false,
+                errorMessage = null
+            )
+        }
+        submitMessage(trimmed)
     }
 
     fun retryLastMessage() {
