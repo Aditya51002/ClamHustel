@@ -134,5 +134,12 @@ describe('Focus Module', () => {
     expect(statsRes.body).toHaveProperty('completedSessions', 1);
     expect(statsRes.body).toHaveProperty('totalDistractions', 1);
     expect(Array.isArray(statsRes.body.dailyMinutes)).toBe(true);
+    expect(statsRes.body.dailyMinutes.length).toBe(1);
+    expect(statsRes.body.dailyMinutes[0]).toMatchObject({
+      totalMin: 15,
+      sessions: 1
+    });
+    expect(statsRes.body.dailyMinutes[0]).toHaveProperty('date');
+    expect(statsRes.body.dailyMinutes[0]).not.toHaveProperty('minutes');
   });
 });

@@ -142,6 +142,11 @@ describe('Progress Aggregation & Overview API', () => {
     expect(res.body.moodEntryCount).toBe(2);
     expect(res.body.moodTrend).toBe(2);
     expect(res.body.focusStats.totalMinutes).toBe(25);
+    expect(res.body.focusStats.dailyMinutes[0]).toMatchObject({
+      totalMin: 25,
+      sessions: 1
+    });
+    expect(res.body.focusStats.dailyMinutes[0]).not.toHaveProperty('minutes');
     expect(res.body.activeChallenges[0]).toMatchObject({
       challengeId: 'study_3_days',
       title: 'Study 3 Days in a Week',

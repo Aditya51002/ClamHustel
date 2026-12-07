@@ -135,10 +135,10 @@ exports.getStats = async (userId, days) => {
   const byDay = new Map();
   for (const s of sessions) {
     const dayKey = new Date(s.startedAt).toISOString().slice(0, 10);
-    const prev = byDay.get(dayKey) || { date: dayKey, minutes: 0, sessions: 0 };
+    const prev = byDay.get(dayKey) || { date: dayKey, totalMin: 0, sessions: 0 };
     byDay.set(dayKey, {
       date: dayKey,
-      minutes: prev.minutes + (s.actualMin || 0),
+      totalMin: prev.totalMin + (s.actualMin || 0),
       sessions: prev.sessions + 1
     });
   }

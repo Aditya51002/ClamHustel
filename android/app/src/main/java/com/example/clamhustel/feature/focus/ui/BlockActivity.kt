@@ -1,8 +1,13 @@
 package com.example.clamhustel.feature.focus.ui
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +32,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import com.example.clamhustel.MainActivity
 import com.example.clamhustel.R
 import com.example.clamhustel.core.datastore.UserPreferencesManager
 import com.example.clamhustel.core.designsystem.glass.FocalCard
@@ -53,14 +59,14 @@ class BlockActivity : ComponentActivity() {
         const val EXTRA_TIME_LEFT_SEC = "TIME_LEFT_SEC"
     }
 
+    private val blockedPkgState = mutableStateOf("unknown")
+    private val blockedLabelState = mutableStateOf("")
+    private val fallbackTaskState = mutableStateOf("")
+    private val fallbackTimeSecState = mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val blockedPkg = intent.getStringExtra(EXTRA_BLOCKED_PACKAGE) ?: "unknown"
-        val blockedLabel = intent.getStringExtra(EXTRA_BLOCKED_LABEL)
-            ?.takeIf { it.isNotBlank() }
-            ?: focusSessionManager.resolveAppLabel(blockedPkg)
-        val fallbackTask = intent.getStringExtra(EXTRA_TASK_NAME).orEmpty()
-        val fallbackTimeSec = intent.getIntExtra(EXTRA_TIME_LEFT_SEC, 0)
+        applyIntentExtras(intent)
 
         setContent {
             val theme by userPreferencesManager.themeFlow.collectAsState(initial = "system")
@@ -74,25 +80,64 @@ class BlockActivity : ComponentActivity() {
                 else -> androidx.compose.foundation.isSystemInDarkTheme()
             }
 
-            val displayTask = sessionState.taskName.ifBlank { fallbackTask }
+            // Close block screen automatically and return user to normal once timer ends/pauses/breaks
+            LaunchedEffect(sessionState.state, sessionState.pomodoroPhase) {
+                if (!focusSessionManager.isBlockingActive()) {
+                    finish()
+                }
+            }
+
+            val returnToCalmWeek: () -> Unit = {
+                if (focusSessionManager.isBlockingActive()) {
+                    startActivity(
+                        Intent(this@BlockActivity, MainActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        }
+                    )
+                }
+                finish()
+            }
+
+            BackHandler(enabled = true) {
+                returnToCalmWeek()
+            }
+
+            val displayTask = sessionState.taskName.ifBlank { fallbackTaskState.value }
             val displayRemaining = if (sessionState.state == FocusSessionState.RUNNING) {
                 sessionState.timeLeftSec
             } else {
-                fallbackTimeSec
+                fallbackTimeSecState.intValue
             }
 
             AppTheme(darkTheme = darkTheme) {
                 BlockScreenContent(
-                    blockedAppLabel = blockedLabel,
-                    blockedPkg = blockedPkg,
+                    blockedAppLabel = blockedLabelState.value,
+                    blockedPkg = blockedPkgState.value,
                     sessionTaskName = displayTask,
                     remainingSeconds = displayRemaining,
                     primaryColor = focusThemeColor(focusTheme.primaryColor),
                     backgroundColor = focusThemeColor(focusTheme.backgroundColor),
-                    onBack = { finish() }
+                    onBack = returnToCalmWeek
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        applyIntentExtras(intent)
+    }
+
+    private fun applyIntentExtras(intent: Intent?) {
+        val pkg = intent?.getStringExtra(EXTRA_BLOCKED_PACKAGE) ?: "unknown"
+        val label = intent?.getStringExtra(EXTRA_BLOCKED_LABEL)
+            ?.takeIf { it.isNotBlank() }
+            ?: focusSessionManager.resolveAppLabel(pkg)
+        blockedPkgState.value = pkg
+        blockedLabelState.value = label
+        fallbackTaskState.value = intent?.getStringExtra(EXTRA_TASK_NAME).orEmpty()
+        fallbackTimeSecState.intValue = intent?.getIntExtra(EXTRA_TIME_LEFT_SEC, 0) ?: 0
     }
 }
 

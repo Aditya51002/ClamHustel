@@ -22,13 +22,6 @@
         </intent>
     </queries>
 
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.LAUNCHER" />
-        </intent>
-    </queries>
-
     <application
         android:name=".ClamHustleApplication"
         android:allowBackup="true"
@@ -55,7 +48,9 @@
 
         <activity
             android:name=".feature.focus.ui.BlockActivity"
+            android:excludeFromRecents="true"
             android:exported="false"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.ClamHustel" />
 
         <service

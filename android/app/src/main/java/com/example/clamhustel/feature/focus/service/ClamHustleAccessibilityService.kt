@@ -66,27 +66,29 @@ class ClamHustleAccessibilityService : AccessibilityService() {
         if (!focusSessionManager.shouldBlock(pkg)) return
 
         val nowElapsed = SystemClock.elapsedRealtime()
-        if (pkg == lastBlockedPkg && (nowElapsed - lastBlockElapsedMs) < DEBOUNCE_WINDOW_MS) {
-            return
+        val shouldRecordAttempt = pkg != lastBlockedPkg || (nowElapsed - lastBlockElapsedMs) >= DEBOUNCE_WINDOW_MS
+        if (shouldRecordAttempt) {
+            lastBlockedPkg = pkg
+            lastBlockElapsedMs = nowElapsed
+            focusSessionManager.addDistraction()
         }
-        lastBlockedPkg = pkg
-        lastBlockElapsedMs = nowElapsed
 
-        focusSessionManager.addDistraction()
         val label = focusSessionManager.resolveAppLabel(pkg)
         val state = focusSessionManager.getState()
 
-        serviceScope.launch {
-            runCatching { activeFocusSessionStore.save(focusSessionManager.toPersistedSession()) }
-            val sessionId = state.sessionId
-            if (!sessionId.isNullOrBlank() && !sessionId.startsWith("local_")) {
-                runCatching {
-                    focusRepository.submitDistractions(
-                        sessionId,
-                        listOf(DistractionItemDto(packageName = pkg, appLabel = label, at = Instant.now().toString()))
-                    )
-                }.onFailure { err ->
-                    Log.w(TAG, "Failed to record distraction attempt", err)
+        if (shouldRecordAttempt) {
+            serviceScope.launch {
+                runCatching { activeFocusSessionStore.save(focusSessionManager.toPersistedSession()) }
+                val sessionId = state.sessionId
+                if (!sessionId.isNullOrBlank() && !sessionId.startsWith("local_")) {
+                    runCatching {
+                        focusRepository.submitDistractions(
+                            sessionId,
+                            listOf(DistractionItemDto(packageName = pkg, appLabel = label, at = Instant.now().toString()))
+                        )
+                    }.onFailure { err ->
+                        Log.w(TAG, "Failed to record distraction attempt", err)
+                    }
                 }
             }
         }
@@ -94,7 +96,12 @@ class ClamHustleAccessibilityService : AccessibilityService() {
         performGlobalAction(GLOBAL_ACTION_HOME)
 
         val intent = Intent(this, BlockActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_NO_ANIMATION
+            )
             putExtra(BlockActivity.EXTRA_BLOCKED_PACKAGE, pkg)
             putExtra(BlockActivity.EXTRA_BLOCKED_LABEL, label)
             putExtra(BlockActivity.EXTRA_TASK_NAME, state.taskName)

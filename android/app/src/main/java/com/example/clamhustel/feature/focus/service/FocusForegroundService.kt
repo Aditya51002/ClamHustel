@@ -67,6 +67,8 @@ class FocusForegroundService : Service() {
     private var collectorJob: Job? = null
     private var lastBlockedPkg: String? = null
     private var lastBlockElapsedMs: Long = 0L
+    private var lastUsageQueryWallMs: Long = 0L
+    private var currentUsageForegroundPkg: String? = null
     private var usageRevokedNotified: Boolean = false
 
     companion object {
@@ -161,6 +163,9 @@ class FocusForegroundService : Service() {
                 val themeId = intent?.getStringExtra(EXTRA_THEME_ID) ?: "default"
 
                 serviceScope.launch {
+                    runCatching { focusRepository.blockedAppsFlow.first() }
+                        .getOrNull()
+                        ?.let { focusSessionManager.updateBlockedAppsCache(it) }
                     val pomoConfig = runCatching { focusRepository.pomodoroConfigFlow.first() }
                         .getOrDefault(current.pomodoroConfig)
                     focusSessionManager.start(
@@ -183,6 +188,9 @@ class FocusForegroundService : Service() {
         }
 
         usageRevokedNotified = false
+        lastBlockedPkg = null
+        currentUsageForegroundPkg = null
+        lastUsageQueryWallMs = System.currentTimeMillis() - 3000L
         val snapshot = focusSessionManager.getState()
         val initialNotification = createNotification(snapshot)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -331,6 +339,8 @@ class FocusForegroundService : Service() {
         )
 
         runCatching { activeFocusSessionStore.clear() }
+        lastBlockedPkg = null
+        currentUsageForegroundPkg = null
         _serviceEvents.tryEmit(FocusServiceEvent.SessionCompleted(finalResult, syncFailed))
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -340,7 +350,11 @@ class FocusForegroundService : Service() {
         try {
             val usageStatsManager = getSystemService(USAGE_STATS_SERVICE) as? UsageStatsManager ?: return
             val endTime = System.currentTimeMillis()
-            val startTime = endTime - 3000L
+            val startTime = if (lastUsageQueryWallMs > 0L) {
+                (lastUsageQueryWallMs - 200L).coerceAtLeast(endTime - 10_000L)
+            } else {
+                endTime - 3000L
+            }
             val events = usageStatsManager.queryEvents(startTime, endTime)
             if (events == null) {
                 if (!usageRevokedNotified && !PermissionHelper.isUsageAccessGranted(this)) {
@@ -349,38 +363,41 @@ class FocusForegroundService : Service() {
                 }
                 return
             }
+            lastUsageQueryWallMs = endTime
 
             val event = UsageEvents.Event()
-            var latestPkg: String? = null
             while (events.hasNextEvent()) {
                 events.getNextEvent(event)
                 if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
-                    latestPkg = event.packageName
+                    currentUsageForegroundPkg = event.packageName
                 }
             }
 
-            if (latestPkg != null && focusSessionManager.shouldBlock(latestPkg)) {
+            val foregroundPkg = currentUsageForegroundPkg
+            if (foregroundPkg != null && focusSessionManager.isBlockingActive() && focusSessionManager.shouldBlock(foregroundPkg)) {
                 val nowElapsed = SystemClock.elapsedRealtime()
-                if (latestPkg == lastBlockedPkg && (nowElapsed - lastBlockElapsedMs) < DEBOUNCE_WINDOW_MS) {
-                    return
+                val shouldRecordAttempt = foregroundPkg != lastBlockedPkg || (nowElapsed - lastBlockElapsedMs) >= DEBOUNCE_WINDOW_MS
+                if (shouldRecordAttempt) {
+                    lastBlockedPkg = foregroundPkg
+                    lastBlockElapsedMs = nowElapsed
+                    focusSessionManager.addDistraction()
                 }
-                lastBlockedPkg = latestPkg
-                lastBlockElapsedMs = nowElapsed
 
-                focusSessionManager.addDistraction()
-                val label = focusSessionManager.resolveAppLabel(latestPkg)
+                val label = focusSessionManager.resolveAppLabel(foregroundPkg)
                 val state = focusSessionManager.getState()
-                serviceScope.launch {
-                    runCatching { activeFocusSessionStore.save(focusSessionManager.toPersistedSession()) }
-                    val sessionId = state.sessionId
-                    if (!sessionId.isNullOrBlank() && !sessionId.startsWith("local_")) {
-                        runCatching {
-                            focusRepository.submitDistractions(
-                                sessionId,
-                                listOf(DistractionItemDto(latestPkg, label, Instant.now().toString()))
-                            )
-                        }.onFailure { err ->
-                            Log.w(TAG, "Failed to log UsageStats distraction attempt", err)
+                if (shouldRecordAttempt) {
+                    serviceScope.launch {
+                        runCatching { activeFocusSessionStore.save(focusSessionManager.toPersistedSession()) }
+                        val sessionId = state.sessionId
+                        if (!sessionId.isNullOrBlank() && !sessionId.startsWith("local_")) {
+                            runCatching {
+                                focusRepository.submitDistractions(
+                                    sessionId,
+                                    listOf(DistractionItemDto(foregroundPkg, label, Instant.now().toString()))
+                                )
+                            }.onFailure { err ->
+                                Log.w(TAG, "Failed to log UsageStats distraction attempt", err)
+                            }
                         }
                     }
                 }
@@ -391,8 +408,13 @@ class FocusForegroundService : Service() {
                 startActivity(homeIntent)
 
                 val blockIntent = Intent(this, BlockActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    putExtra(BlockActivity.EXTRA_BLOCKED_PACKAGE, latestPkg)
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                            Intent.FLAG_ACTIVITY_NO_ANIMATION
+                    )
+                    putExtra(BlockActivity.EXTRA_BLOCKED_PACKAGE, foregroundPkg)
                     putExtra(BlockActivity.EXTRA_BLOCKED_LABEL, label)
                     putExtra(BlockActivity.EXTRA_TASK_NAME, state.taskName)
                     putExtra(BlockActivity.EXTRA_TIME_LEFT_SEC, state.timeLeftSec)

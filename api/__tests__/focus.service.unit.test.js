@@ -126,8 +126,30 @@ describe('focus.service hardening unit tests', () => {
     expect(stats.completionRate).toBe(50);
     expect(stats.totalDistractions).toBe(4);
     expect(stats.dailyMinutes).toEqual([
-      { date: '2026-12-06', minutes: 25, sessions: 1 },
-      { date: '2026-12-07', minutes: 15, sessions: 1 }
+      { date: '2026-12-06', totalMin: 25, sessions: 1 },
+      { date: '2026-12-07', totalMin: 15, sessions: 1 }
     ]);
+    stats.dailyMinutes.forEach((entry) => {
+      expect(entry).not.toHaveProperty('minutes');
+    });
+  });
+
+  it('regression: accumulates same-day sessions into totalMin and sorts dailyMinutes chronologically', async () => {
+    FocusSession.find.mockReturnValue({
+      lean: jest.fn().mockResolvedValue([
+        { startedAt: new Date('2026-12-07T18:00:00.000Z'), actualMin: 20, completed: true, status: 'completed', distractionCount: 0 },
+        { startedAt: new Date('2026-12-05T09:00:00.000Z'), actualMin: 30, completed: true, status: 'completed', distractionCount: 2 },
+        { startedAt: new Date('2026-12-07T08:00:00.000Z'), actualMin: 25, completed: true, status: 'completed', distractionCount: 1 }
+      ])
+    });
+    DistractionAttempt.aggregate.mockResolvedValue([]);
+
+    const stats = await focusService.getStats(userId, 7);
+
+    expect(stats.dailyMinutes).toEqual([
+      { date: '2026-12-05', totalMin: 30, sessions: 1 },
+      { date: '2026-12-07', totalMin: 45, sessions: 2 }
+    ]);
+    expect(Object.keys(stats.dailyMinutes[0]).sort()).toEqual(['date', 'sessions', 'totalMin']);
   });
 });

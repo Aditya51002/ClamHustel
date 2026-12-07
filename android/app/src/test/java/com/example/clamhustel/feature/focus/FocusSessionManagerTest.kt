@@ -157,4 +157,30 @@ class FocusSessionManagerTest {
         manager.pause(elapsedNowMs = 2_000L)
         assertFalse(manager.isBlockingActive())
     }
+
+    @Test
+    fun `deep focus blocks all selected apps until timer completes then returns to normal`() {
+        val manager = FocusSessionManager("strict", 1)
+        val selected = setOf("com.instagram.android", "com.zhiliaoapp.musically", "com.google.android.youtube")
+        manager.updateBlockedAppsCache(selected)
+
+        manager.start(
+            startedAt = 10_000L,
+            plannedMin = 1,
+            focusKind = "Deep Focus",
+            mode = "strict",
+            elapsedNowMs = 1_000L
+        )
+        selected.forEach { pkg ->
+            assertTrue("Expected $pkg blocked while timer active", manager.isBlockingActive() && manager.shouldBlock(pkg))
+        }
+
+        // Complete the timer -> blocking immediately turns off so apps return to normal
+        val finished = manager.syncMonotonic(elapsedNowMs = 61_000L)
+        assertEquals(FocusSessionState.COMPLETED, finished.state)
+        assertFalse(manager.isBlockingActive())
+        manager.resetToIdle()
+        assertEquals(FocusSessionState.IDLE, manager.getState().state)
+        assertFalse(manager.isBlockingActive())
+    }
 }
