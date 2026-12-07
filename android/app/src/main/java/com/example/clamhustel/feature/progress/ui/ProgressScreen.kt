@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.clamhustel.R
 import com.example.clamhustel.core.designsystem.component.PullToRefreshBox
+import com.example.clamhustel.core.designsystem.glass.FocalCard
 import com.example.clamhustel.core.designsystem.glass.PrimaryButton
 import com.example.clamhustel.core.designsystem.glass.ProgressBar
 import com.example.clamhustel.core.designsystem.glass.SectionHeader
@@ -113,16 +114,22 @@ fun ProgressScreen(
                         verticalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)
                     ) {
                         item {
-                            Column(verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space4)) {
+                            val xpProgress = if (data.xpForNext > 0) {
+                                data.xpIntoLevel.toFloat() / data.xpForNext.toFloat()
+                            } else 0f
+                            FocalCard {
                                 Text(
                                     stringResource(R.string.progress_level_xp_format, data.level, data.xp),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Glass.colors.textSecondary
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = Glass.colors.textPrimary
                                 )
+                                Spacer(Modifier.height(GlassSpacing.Space8))
+                                ProgressBar(progress = xpProgress)
+                                Spacer(Modifier.height(GlassSpacing.Space4))
                                 Text(
                                     stringResource(R.string.progress_level_progress_format, data.xpIntoLevel, data.xpForNext),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Glass.colors.textTertiary
+                                    color = Glass.colors.textSecondary
                                 )
                             }
                         }

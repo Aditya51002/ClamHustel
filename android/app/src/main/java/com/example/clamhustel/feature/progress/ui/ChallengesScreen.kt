@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.clamhustel.R
 import com.example.clamhustel.core.designsystem.component.PullToRefreshBox
+import com.example.clamhustel.core.designsystem.glass.EmptyState
 import com.example.clamhustel.core.designsystem.glass.PrimaryButton
 import com.example.clamhustel.core.designsystem.glass.ProgressBar
 import com.example.clamhustel.core.designsystem.glass.dockContentPadding
@@ -112,18 +113,33 @@ fun ChallengesScreen(
                         verticalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)
                     ) {
                         item {
-                            Text(
-                                stringResource(R.string.challenges_subtitle),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Glass.colors.textSecondary
-                            )
+                            val completedCount = state.challenges.count { it.completedAt != null }
+                            val activeCount = state.challenges.size - completedCount
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    stringResource(R.string.challenges_subtitle),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Glass.colors.textSecondary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (state.challenges.isNotEmpty()) {
+                                    Text(
+                                        text = "$activeCount active · $completedCount done",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Glass.colors.accentAlt
+                                    )
+                                }
+                            }
                         }
                         if (state.challenges.isEmpty()) {
                             item {
-                                Text(
-                                    stringResource(R.string.challenges_empty),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Glass.colors.textSecondary
+                                EmptyState(
+                                    title = stringResource(R.string.challenges),
+                                    message = stringResource(R.string.challenges_empty)
                                 )
                             }
                         } else {
@@ -146,12 +162,14 @@ fun ChallengesScreen(
                                                 color = Glass.colors.textSecondary
                                             )
                                         }
+                                        val isCompleted = challenge.completedAt != null
                                         RewardBadge(
-                                            if (challenge.completedAt != null) {
+                                            text = if (isCompleted) {
                                                 stringResource(R.string.challenge_completed)
                                             } else {
                                                 stringResource(R.string.challenge_reward_format, challenge.xpReward)
-                                            }
+                                            },
+                                            isCompleted = isCompleted
                                         )
                                     }
                                     val progress = if (challenge.target > 0) {
@@ -181,16 +199,16 @@ fun ChallengesScreen(
 }
 
 @Composable
-private fun RewardBadge(text: String) {
+private fun RewardBadge(text: String, isCompleted: Boolean) {
     Surface(
-        color = Glass.colors.surfaceQuiet,
+        color = if (isCompleted) Glass.colors.surfaceFocal else Glass.colors.surfaceQuiet,
         shape = GlassShapes.Pill
     ) {
         Text(
             text = text,
             modifier = Modifier.padding(horizontal = GlassSpacing.Space8, vertical = GlassSpacing.Space4),
             style = MaterialTheme.typography.labelSmall,
-            color = Glass.colors.textSecondary
+            color = if (isCompleted) Glass.colors.accentAlt else Glass.colors.textSecondary
         )
     }
 }

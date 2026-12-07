@@ -52,3 +52,29 @@ def test_planner_accepts_task_without_subject_id(mock_generate):
 
     assert res.status_code == 200
     assert res.json()["sessions"][0]["taskId"] == "t1"
+
+
+@patch("app.routers.planner.generate_json")
+def test_planner_rejects_dates_outside_requested_start_date_window(mock_generate):
+    mock_generate.return_value = PlannerResponse(
+        sessions=[
+            Session(subjectId="s1", date="2023-10-01", startMin=600, durationMin=60, goal="Stale"),
+            Session(subjectId="s1", date="2026-12-08", startMin=600, durationMin=60, goal="Valid"),
+            Session(subjectId="s1", date="2026-12-20", startMin=600, durationMin=60, goal="Too far"),
+        ]
+    )
+    payload = {
+        "subjects": [{"id": "s1", "name": "Math", "difficulty": 3}],
+        "tasks": [],
+        "availability": [{"day": 1, "startMin": 540, "endMin": 1020}],
+        "learningProfile": "morning",
+        "horizonDays": 7,
+        "startDate": "2026-12-07",
+    }
+
+    res = client.post("/v1/planner/generate", json=payload, headers=headers)
+
+    assert res.status_code == 200
+    sessions = res.json()["sessions"]
+    assert len(sessions) == 1
+    assert sessions[0]["date"] == "2026-12-08"

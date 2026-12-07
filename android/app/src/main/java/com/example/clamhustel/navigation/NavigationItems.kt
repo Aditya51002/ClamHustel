@@ -1,10 +1,19 @@
 package com.example.clamhustel.navigation
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -76,27 +85,28 @@ sealed interface DrawerTarget {
 data class DrawerDestination(
     val id: String,
     val label: String,
+    val icon: ImageVector,
     val category: DrawerCategory,
     val target: DrawerTarget
 )
 
 val drawerDestinations: List<DrawerDestination> = listOf(
     // Learning
-    DrawerDestination("assistant", "Study Assistant", DrawerCategory.LEARNING, DrawerTarget.WellnessRoute(AppRoutes.WellnessAssistant)),
-    DrawerDestination("subjects", "Subjects", DrawerCategory.LEARNING, DrawerTarget.PlannerRoute(AppRoutes.PlannerSubjects)),
-    DrawerDestination("quizzes", "Quizzes", DrawerCategory.LEARNING, DrawerTarget.PlannerRoute(AppRoutes.PlannerQuizzes)),
+    DrawerDestination("assistant", "Study Assistant", Icons.Default.Star, DrawerCategory.LEARNING, DrawerTarget.WellnessRoute(AppRoutes.WellnessAssistant)),
+    DrawerDestination("subjects", "Subjects", Icons.AutoMirrored.Filled.List, DrawerCategory.LEARNING, DrawerTarget.PlannerRoute(AppRoutes.PlannerSubjects)),
+    DrawerDestination("quizzes", "Quizzes", Icons.Default.CheckCircle, DrawerCategory.LEARNING, DrawerTarget.PlannerRoute(AppRoutes.PlannerQuizzes)),
     // Wellness
-    DrawerDestination("journal", "Journal", DrawerCategory.WELLNESS, DrawerTarget.WellnessRoute(AppRoutes.WellnessJournal)),
-    DrawerDestination("mood", "Mood History", DrawerCategory.WELLNESS, DrawerTarget.WellnessRoute(AppRoutes.WellnessMood)),
-    DrawerDestination("insights", "Weekly Insights", DrawerCategory.WELLNESS, DrawerTarget.WellnessRoute(AppRoutes.WellnessInsights)),
-    DrawerDestination("tools", "Wellness Tools", DrawerCategory.WELLNESS, DrawerTarget.WellnessRoute(AppRoutes.WellnessTools)),
-    DrawerDestination("support", "Support & Helplines", DrawerCategory.WELLNESS, DrawerTarget.WellnessRoute(AppRoutes.WellnessSupport)),
+    DrawerDestination("journal", "Journal", Icons.Default.Edit, DrawerCategory.WELLNESS, DrawerTarget.WellnessRoute(AppRoutes.WellnessJournal)),
+    DrawerDestination("mood", "Mood History", Icons.Default.Face, DrawerCategory.WELLNESS, DrawerTarget.WellnessRoute(AppRoutes.WellnessMood)),
+    DrawerDestination("insights", "Weekly Insights", Icons.Default.Info, DrawerCategory.WELLNESS, DrawerTarget.WellnessRoute(AppRoutes.WellnessInsights)),
+    DrawerDestination("tools", "Wellness Tools", Icons.Default.Build, DrawerCategory.WELLNESS, DrawerTarget.WellnessRoute(AppRoutes.WellnessTools)),
+    DrawerDestination("support", "Support & Helplines", Icons.Default.Phone, DrawerCategory.WELLNESS, DrawerTarget.WellnessRoute(AppRoutes.WellnessSupport)),
     // Progress
-    DrawerDestination("progress", "Study Statistics", DrawerCategory.PROGRESS, DrawerTarget.MainRoute(AppRoutes.Progress)),
-    DrawerDestination("challenges", "Challenges & Achievements", DrawerCategory.PROGRESS, DrawerTarget.MainRoute(AppRoutes.Challenges)),
+    DrawerDestination("progress", "Study Statistics", Icons.Default.DateRange, DrawerCategory.PROGRESS, DrawerTarget.MainRoute(AppRoutes.Progress)),
+    DrawerDestination("challenges", "Challenges & Achievements", Icons.Default.Favorite, DrawerCategory.PROGRESS, DrawerTarget.MainRoute(AppRoutes.Challenges)),
     // Account
-    DrawerDestination("profile", "Profile & Settings", DrawerCategory.ACCOUNT, DrawerTarget.MainRoute(AppRoutes.Profile)),
-    DrawerDestination("learning_profile", "Learning Profile", DrawerCategory.ACCOUNT, DrawerTarget.MainRoute(AppRoutes.LearningProfile))
+    DrawerDestination("profile", "Profile & Settings", Icons.Default.Person, DrawerCategory.ACCOUNT, DrawerTarget.MainRoute(AppRoutes.Profile)),
+    DrawerDestination("learning_profile", "Learning Profile", Icons.Default.Settings, DrawerCategory.ACCOUNT, DrawerTarget.MainRoute(AppRoutes.LearningProfile))
 )
 
 fun isDrawerDestinationSelected(

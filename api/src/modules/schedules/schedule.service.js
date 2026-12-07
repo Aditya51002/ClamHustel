@@ -57,7 +57,8 @@ exports.generateAiPreview = async (userId, horizonDays, availability) => {
     tasks: tasks.map(t => ({ id: t._id.toString(), name: t.title, subjectId: t.subjectId?.toString() })),
     availability,
     learningProfile: profile ? profile.peakFocusPeriod : 'morning',
-    horizonDays
+    horizonDays,
+    startDate: new Date().toISOString().slice(0, 10)
   };
 
   const aiRes = await aiClient.generatePlanner(payload);

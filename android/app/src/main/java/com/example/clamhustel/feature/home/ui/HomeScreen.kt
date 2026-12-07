@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -279,33 +280,31 @@ fun HomeScreen(
             }
         }
 
-        // C. Quick actions
+        // C. Quick actions (aligned equal-width tiles; wraps gracefully at large font scale)
         item {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space8),
-                verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
-            ) {
-                QuickActionChip(
-                    label = "Assistant",
-                    icon = Icons.Default.Star,
-                    onClick = onNavigateToAssistant
-                )
-                QuickActionChip(
-                    label = "Planner",
-                    icon = Icons.Default.DateRange,
-                    onClick = onNavigateToStudy
-                )
-                QuickActionChip(
-                    label = "Focus",
-                    icon = Icons.Default.PlayArrow,
-                    onClick = onStartFocus
-                )
-                QuickActionChip(
-                    label = "Mood",
-                    icon = Icons.Default.Favorite,
-                    onClick = onNavigateToMood
-                )
+            val largeFont = LocalDensity.current.fontScale >= 1.3f
+            if (largeFont) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space8),
+                    verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space8),
+                    maxItemsInEachRow = 2
+                ) {
+                    QuickActionChip("Assistant", Icons.Default.Star, onNavigateToAssistant, Modifier.weight(1f))
+                    QuickActionChip("Planner", Icons.Default.DateRange, onNavigateToStudy, Modifier.weight(1f))
+                    QuickActionChip("Focus", Icons.Default.PlayArrow, onStartFocus, Modifier.weight(1f))
+                    QuickActionChip("Mood", Icons.Default.Favorite, onNavigateToMood, Modifier.weight(1f))
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
+                ) {
+                    QuickActionChip("Assistant", Icons.Default.Star, onNavigateToAssistant, Modifier.weight(1f))
+                    QuickActionChip("Planner", Icons.Default.DateRange, onNavigateToStudy, Modifier.weight(1f))
+                    QuickActionChip("Focus", Icons.Default.PlayArrow, onStartFocus, Modifier.weight(1f))
+                    QuickActionChip("Mood", Icons.Default.Favorite, onNavigateToMood, Modifier.weight(1f))
+                }
             }
         }
 
@@ -359,9 +358,9 @@ fun HomeScreen(
             }
         }
 
-        // Recent wellness & AI insight
+        // Recent wellness & AI insight (grouped under one concise section)
         item {
-            SectionHeader(title = stringResource(R.string.home_mood_title))
+            SectionHeader(title = "Wellness & insights")
             when (val state = wellnessState) {
                 is SectionState.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 is SectionState.Error -> ErrorRow(state.message, viewModel::loadWellness)

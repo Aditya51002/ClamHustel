@@ -1,5 +1,6 @@
 package com.example.clamhustel.feature.study.ui.schedule
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -122,10 +123,16 @@ fun PlanScreen(
                             { Icon(Icons.Default.Check, contentDescription = stringResource(R.string.study_selected_date)) }
                         } else null,
                         colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-                            containerColor = Glass.colors.surfaceQuiet,
+                            containerColor = Glass.colors.surfaceRaised,
                             labelColor = Glass.colors.textSecondary,
                             selectedContainerColor = Glass.colors.surfaceFocal,
-                            selectedLabelColor = Glass.colors.accent
+                            selectedLabelColor = Glass.colors.accentAlt
+                        ),
+                        border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selected,
+                            borderColor = Glass.colors.borderSubtle,
+                            selectedBorderColor = Glass.colors.accent
                         )
                     )
                 }
@@ -143,7 +150,8 @@ fun PlanScreen(
                 )
                 OutlinedButton(
                     onClick = onNavigateToAvailability,
-                    shape = GlassShapes.Button
+                    shape = GlassShapes.Button,
+                    border = BorderStroke(GlassSpacing.Space1, Glass.colors.borderFocal)
                 ) {
                     Icon(
                         Icons.Default.Star,
@@ -213,8 +221,8 @@ fun PlanScreen(
                                 onCheckedChange = { viewModel.toggleSessionDone(session) }
                             )
                             Column(
-                                modifier = Modifier.width(GlassSpacing.Space64),
-                                verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space4)
+                                modifier = Modifier.width(GlassSpacing.Space64).padding(start = GlassSpacing.Space4),
+                                verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space2)
                             ) {
                                 Text(
                                     stringResource(R.string.study_time_range, startHour, startMinute, endHour, endMinute),

@@ -1,6 +1,7 @@
 package com.example.clamhustel.navigation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -8,7 +9,11 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -25,6 +30,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.CompositionLocalProvider
@@ -216,17 +222,26 @@ fun AppNavHost(
                             Column(
                                 modifier = Modifier
                                     .verticalScroll(rememberScrollState())
-                                    .padding(vertical = GlassSpacing.ItemGap)
+                                    .navigationBarsPadding()
+                                    .padding(top = GlassSpacing.Space8, bottom = GlassSpacing.SectionGap)
                             ) {
-                                Text(
-                                    text = "CalmWeek",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = Glass.colors.textPrimary,
+                                Column(
                                     modifier = Modifier.padding(
                                         horizontal = GlassSpacing.SectionGap,
-                                        vertical = GlassSpacing.ItemGap
+                                        vertical = GlassSpacing.Space8
                                     )
-                                )
+                                ) {
+                                    Text(
+                                        text = "CalmWeek",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = Glass.colors.textPrimary
+                                    )
+                                    Text(
+                                        text = "Study & Wellness",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Glass.colors.textSecondary
+                                    )
+                                }
                                 HorizontalDivider(color = Glass.colors.borderSubtle)
 
                                 DrawerCategory.entries.forEach { category ->
@@ -236,6 +251,7 @@ fun AppNavHost(
                                         entries.forEach { entry ->
                                             DrawerNavEntry(
                                                 label = entry.label,
+                                                icon = entry.icon,
                                                 selected = isDrawerDestinationSelected(entry, mainRoute, nestedRoute),
                                                 colors = drawerItemColors,
                                                 onClick = { navigateFromDrawer(entry.target) }
@@ -258,12 +274,22 @@ fun AppNavHost(
                     Scaffold(
                         containerColor = Color.Transparent,
                         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                        snackbarHost = { SnackbarHost(snackbarHostState) },
+                        snackbarHost = {
+                            SnackbarHost(
+                                hostState = snackbarHostState,
+                                modifier = if (showDock) {
+                                    Modifier
+                                } else {
+                                    Modifier.navigationBarsPadding().imePadding()
+                                }
+                            )
+                        },
                         topBar = {
                             if (showDock) {
                                 @OptIn(ExperimentalMaterial3Api::class)
                                 TopAppBar(
                                     title = { Text(primaryTitle, style = MaterialTheme.typography.titleLarge) },
+                                    windowInsets = if (isConnected) TopAppBarDefaults.windowInsets else WindowInsets(0, 0, 0, 0),
                                     navigationIcon = {
                                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
                                             Icon(Icons.Default.Menu, contentDescription = "Open navigation menu")
@@ -381,14 +407,15 @@ fun AppNavHost(
 
 @Composable
 private fun DrawerSectionLabel(title: String) {
-    Spacer(Modifier.height(GlassSpacing.ItemGap))
     Text(
         text = title.uppercase(),
         style = MaterialTheme.typography.labelSmall,
         color = Glass.colors.textTertiary,
         modifier = Modifier.padding(
-            horizontal = GlassSpacing.SectionGap,
-            vertical = GlassSpacing.Space4
+            start = GlassSpacing.SectionGap,
+            end = GlassSpacing.SectionGap,
+            top = GlassSpacing.ItemGap,
+            bottom = GlassSpacing.Space4
         )
     )
 }
@@ -396,20 +423,32 @@ private fun DrawerSectionLabel(title: String) {
 @Composable
 private fun DrawerNavEntry(
     label: String,
+    icon: ImageVector,
     selected: Boolean,
     colors: NavigationDrawerItemColors,
     onClick: () -> Unit
 ) {
     NavigationDrawerItem(
+        icon = {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(GlassSpacing.IconSize)
+            )
+        },
         label = {
             Text(
                 text = label,
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
             )
         },
         selected = selected,
         onClick = onClick,
         colors = colors,
-        modifier = Modifier.padding(horizontal = GlassSpacing.ItemGap)
+        shape = com.example.clamhustel.ui.theme.GlassShapes.Button,
+        modifier = Modifier
+            .padding(horizontal = GlassSpacing.ItemGap)
+            .heightIn(min = GlassSpacing.ControlTarget)
     )
 }

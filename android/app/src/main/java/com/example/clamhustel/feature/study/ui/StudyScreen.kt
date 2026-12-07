@@ -5,8 +5,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import com.example.clamhustel.ui.theme.GlassSpacing
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -55,15 +58,12 @@ fun StudyScreen(
     }
 
     val tabRoutes = remember { tabs.map { it.first } }
+    val useScrollableTabs = LocalDensity.current.fontScale >= 1.2f ||
+        LocalConfiguration.current.screenWidthDp < 360
 
     Column(modifier = Modifier.fillMaxSize()) {
         if (currentRoute == null || currentRoute in tabRoutes) {
-            PrimaryTabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = Color.Transparent,
-                contentColor = Glass.colors.textPrimary,
-                divider = { HorizontalDivider(color = Glass.colors.borderSubtle) }
-            ) {
+            val tabItems: @Composable () -> Unit = {
                 tabs.forEachIndexed { index, (route, title) ->
                     Tab(
                         selected = selectedTab == index,
@@ -86,6 +86,24 @@ fun StudyScreen(
                         unselectedContentColor = Glass.colors.textSecondary
                     )
                 }
+            }
+            if (useScrollableTabs) {
+                PrimaryScrollableTabRow(
+                    selectedTabIndex = selectedTab,
+                    containerColor = Color.Transparent,
+                    contentColor = Glass.colors.textPrimary,
+                    edgePadding = GlassSpacing.ScreenHorizontal,
+                    divider = { HorizontalDivider(color = Glass.colors.borderSubtle) },
+                    tabs = tabItems
+                )
+            } else {
+                PrimaryTabRow(
+                    selectedTabIndex = selectedTab,
+                    containerColor = Color.Transparent,
+                    contentColor = Glass.colors.textPrimary,
+                    divider = { HorizontalDivider(color = Glass.colors.borderSubtle) },
+                    tabs = tabItems
+                )
             }
         }
 

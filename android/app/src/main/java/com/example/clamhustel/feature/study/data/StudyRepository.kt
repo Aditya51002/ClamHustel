@@ -3,7 +3,9 @@ package com.example.clamhustel.feature.study.data
 import com.example.clamhustel.core.datastore.UserPreferencesManager
 import com.example.clamhustel.core.network.*
 import com.example.clamhustel.feature.study.data.local.*
+import com.example.clamhustel.feature.study.domain.SchedulePreviewValidator
 import kotlinx.coroutines.flow.Flow
+import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -206,9 +208,18 @@ class StudyRepository @Inject constructor(
         } catch (_: Exception) {}
     }
 
-    suspend fun generateAiPreview(horizonDays: Int, availability: List<AvailabilityDto>): List<SessionRequest> {
+    suspend fun generateAiPreview(
+        horizonDays: Int,
+        availability: List<AvailabilityDto>,
+        startDate: LocalDate = LocalDate.now()
+    ): List<SessionRequest> {
         val res = apiService.generateSchedule(GenerateScheduleRequest(horizonDays, availability))
-        return res.preview
+        return SchedulePreviewValidator.normalizeAndValidate(
+            sessions = res.preview,
+            startDate = startDate,
+            horizonDays = horizonDays,
+            availability = availability
+        )
     }
 
     suspend fun acceptAiPreview(sessions: List<SessionRequest>) {

@@ -114,6 +114,7 @@ fun AssistantScreen(
             },
             colors = glassTopAppBarColors()
         )
+        HorizontalDivider(color = Glass.colors.borderSubtle)
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
@@ -122,7 +123,7 @@ fun AssistantScreen(
                     .fillMaxSize()
                     .padding(horizontal = GlassSpacing.ScreenHorizontal),
                 contentPadding = PaddingValues(vertical = GlassSpacing.ItemGap),
-                verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
+                verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space10)
             ) {
                 if (uiState.messages.isEmpty() && !uiState.isLoading) {
                     item(key = "assistant-empty") {
@@ -175,7 +176,11 @@ fun AssistantScreen(
                             uiState.suggestedActions.forEach { action ->
                                 SuggestionChip(
                                     onClick = { viewModel.onActionSelected(action) },
-                                    label = { Text(actionLabel(action)) }
+                                    label = { Text(actionLabel(action)) },
+                                    colors = SuggestionChipDefaults.suggestionChipColors(
+                                        containerColor = Glass.colors.surfaceRaised,
+                                        labelColor = Glass.colors.textPrimary
+                                    )
                                 )
                             }
                         }
@@ -207,7 +212,7 @@ fun AssistantScreen(
             color = Glass.colors.surfaceSolid
         ) {
             Row(
-                modifier = Modifier.padding(GlassSpacing.Space8),
+                modifier = Modifier.padding(horizontal = GlassSpacing.ItemGap, vertical = GlassSpacing.Space8),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
             ) {
@@ -326,7 +331,11 @@ private fun AssistantEmptyState(onSelectPrompt: (String) -> Unit) {
         starterPrompts.forEach { prompt ->
             SuggestionChip(
                 onClick = { onSelectPrompt(prompt) },
-                label = { Text(prompt) }
+                label = { Text(prompt) },
+                colors = SuggestionChipDefaults.suggestionChipColors(
+                    containerColor = Glass.colors.surfaceRaised,
+                    labelColor = Glass.colors.textPrimary
+                )
             )
         }
     }

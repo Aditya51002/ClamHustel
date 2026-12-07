@@ -37,7 +37,7 @@ class PlanPreviewViewModelTest {
     @Test
     fun `generatePreview populates sessions`() = runTest {
         val mockSessions = listOf(SessionRequest("sub1", null, "2026-06-01", 540, 60, "Math study", false))
-        coEvery { studyRepository.generateAiPreview(any(), any()) } returns mockSessions
+        coEvery { studyRepository.generateAiPreview(any(), any(), any()) } returns mockSessions
 
         viewModel.uiState.test {
             assertEquals(emptyList<SessionRequest>(), awaitItem().sessions)
@@ -55,7 +55,7 @@ class PlanPreviewViewModelTest {
             SessionRequest("sub1", null, "2026-06-01", 540, 60, "Math study", false),
             SessionRequest("sub2", null, "2026-06-01", 600, 60, "Physics study", false)
         )
-        coEvery { studyRepository.generateAiPreview(any(), any()) } returns mockSessions
+        coEvery { studyRepository.generateAiPreview(any(), any(), any()) } returns mockSessions
 
         viewModel.generatePreview()
         testScheduler.advanceUntilIdle()
@@ -70,7 +70,7 @@ class PlanPreviewViewModelTest {
     @Test
     fun `updateSessionTime updates session start and duration`() = runTest {
         val mockSessions = listOf(SessionRequest("sub1", null, "2026-06-01", 540, 60, "Math study", false))
-        coEvery { studyRepository.generateAiPreview(any(), any()) } returns mockSessions
+        coEvery { studyRepository.generateAiPreview(any(), any(), any()) } returns mockSessions
 
         viewModel.generatePreview()
         testScheduler.advanceUntilIdle()
@@ -84,7 +84,7 @@ class PlanPreviewViewModelTest {
     @Test
     fun `acceptPreview calls repository accept`() = runTest {
         val mockSessions = listOf(SessionRequest("sub1", null, "2026-06-01", 540, 60, "Math study", false))
-        coEvery { studyRepository.generateAiPreview(any(), any()) } returns mockSessions
+        coEvery { studyRepository.generateAiPreview(any(), any(), any()) } returns mockSessions
         coEvery { studyRepository.acceptAiPreview(any()) } returns Unit
 
         viewModel.generatePreview()
