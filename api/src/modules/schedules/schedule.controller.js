@@ -25,12 +25,40 @@ exports.remove = async (req, res) => {
 };
 
 exports.generate = async (req, res) => {
-  const { horizonDays, availability } = req.body;
-  const preview = await scheduleService.generateAiPreview(req.user.id, horizonDays, availability);
-  res.json({ preview });
+  const result = await scheduleService.generateAiPreview(req.user.id, req.body);
+  res.status(201).json(result);
 };
 
 exports.accept = async (req, res) => {
   const sessions = await scheduleService.acceptSessions(req.user.id, req.body.sessions);
   res.status(201).json({ sessions });
+};
+
+exports.listPlans = async (req, res) => {
+  const plans = await scheduleService.listPlans(req.user.id);
+  res.json({ plans });
+};
+
+exports.getPlan = async (req, res) => {
+  const plan = await scheduleService.getPlanById(req.params.planId, req.user.id);
+  res.json({ plan });
+};
+
+exports.updateDraftPlan = async (req, res) => {
+  const plan = await scheduleService.updateDraftPlan(req.params.planId, req.user.id, req.body);
+  res.json({ plan });
+};
+
+exports.acceptPlan = async (req, res) => {
+  const result = await scheduleService.acceptDraftPlan(
+    req.params.planId,
+    req.user.id,
+    req.body?.sessions || null
+  );
+  res.status(201).json(result);
+};
+
+exports.rejectPlan = async (req, res) => {
+  const plan = await scheduleService.rejectDraftPlan(req.params.planId, req.user.id);
+  res.json({ plan });
 };

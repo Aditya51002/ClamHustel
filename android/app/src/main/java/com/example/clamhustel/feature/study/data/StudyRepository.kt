@@ -213,18 +213,69 @@ class StudyRepository @Inject constructor(
         availability: List<AvailabilityDto>,
         startDate: LocalDate = LocalDate.now()
     ): List<SessionRequest> {
-        val res = apiService.generateSchedule(GenerateScheduleRequest(horizonDays, availability))
-        return SchedulePreviewValidator.normalizeAndValidate(
-            sessions = res.preview,
-            startDate = startDate,
-            horizonDays = horizonDays,
-            availability = availability
+        val draft = generateAiPlanDraft(
+            GenerateScheduleRequest(
+                horizonDays = horizonDays,
+                availability = availability,
+                startDate = startDate.toString()
+            )
         )
+        return draft.proposedSessions
+    }
+
+    suspend fun generateAiPlanDraft(request: GenerateScheduleRequest): StudyPlanDto {
+        val res = apiService.generateSchedule(request)
+        val startDate = request.startDate?.let {
+            runCatching { LocalDate.parse(it) }.getOrNull()
+        } ?: LocalDate.now()
+        val rawSessions = res.plan?.proposedSessions ?: res.preview
+        val normalized = SchedulePreviewValidator.normalizeAndValidate(
+            sessions = rawSessions,
+            startDate = startDate,
+            horizonDays = request.horizonDays,
+            availability = request.availability
+        )
+        return res.plan?.copy(proposedSessions = normalized) ?: StudyPlanDto(
+            _id = "",
+            title = "AI Study Plan",
+            summary = "${normalized.size} sessions proposed",
+            status = "DRAFT",
+            proposedSessions = normalized
+        )
+    }
+
+    suspend fun getStudyPlans(): List<StudyPlanDto> =
+        apiService.getStudyPlans().plans
+
+    suspend fun updateDraftPlan(
+        planId: String,
+        title: String? = null,
+        summary: String? = null,
+        sessions: List<SessionRequest>
+    ): StudyPlanDto {
+        return apiService.updateDraftPlan(
+            planId,
+            UpdateDraftPlanRequest(title = title, summary = summary, proposedSessions = sessions)
+        ).plan
+    }
+
+    suspend fun acceptStudyPlan(planId: String, sessions: List<SessionRequest>): AcceptPlanResponse {
+        val res = apiService.acceptStudyPlan(planId, AcceptScheduleRequest(sessions))
+        insertAcceptedSessionsLocally(res.sessions)
+        return res
+    }
+
+    suspend fun rejectStudyPlan(planId: String): StudyPlanDto {
+        return apiService.rejectStudyPlan(planId).plan
     }
 
     suspend fun acceptAiPreview(sessions: List<SessionRequest>) {
         val res = apiService.acceptSchedule(AcceptScheduleRequest(sessions))
-        res.sessions.forEach { dto ->
+        insertAcceptedSessionsLocally(res.sessions)
+    }
+
+    private suspend fun insertAcceptedSessionsLocally(sessions: List<StudySessionDto>) {
+        sessions.forEach { dto ->
             studySessionDao.insert(
                 StudySessionEntity(
                     remoteId = dto._id,

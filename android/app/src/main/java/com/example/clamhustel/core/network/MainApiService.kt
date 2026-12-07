@@ -56,6 +56,7 @@ data class StudySessionDto(
     val _id: String,
     val subjectId: String? = null,
     val taskId: String? = null,
+    val planId: String? = null,
     val title: String? = null,
     val date: String,
     val startTime: String? = null,
@@ -63,6 +64,7 @@ data class StudySessionDto(
     val startMin: Int? = null,
     val durationMin: Int,
     val goal: String? = null,
+    val priority: String? = null,
     val done: Boolean? = null,
     val completed: Boolean? = null
 )
@@ -78,7 +80,10 @@ data class SessionRequest(
     val startMin: Int,
     val durationMin: Int,
     val goal: String? = null,
-    val done: Boolean? = null
+    val done: Boolean? = null,
+    val title: String? = null,
+    val priority: String? = null,
+    val sessionType: String? = null
 )
 
 @Serializable
@@ -91,17 +96,87 @@ data class AvailabilityDto(
 @Serializable
 data class GenerateScheduleRequest(
     val horizonDays: Int = 7,
-    val availability: List<AvailabilityDto>
+    val availability: List<AvailabilityDto>,
+    val startDate: String? = null,
+    val targetExamDate: String? = null,
+    val subjectIds: List<String>? = null,
+    val subjectExamDates: Map<String, String>? = null,
+    val subjectPriorities: Map<String, Int>? = null,
+    val taskIds: List<String>? = null,
+    val maxDailyMinutes: Int? = null,
+    val preferredStudyPeriod: String? = null,
+    val breakMinutes: Int? = null,
+    val preferredSessionMinutes: Int? = null,
+    val requirements: String? = null,
+    val includeExistingTasks: Boolean = true,
+    val useLearningProfile: Boolean = true,
+    val includeMoodContext: Boolean = false,
+    val parentPlanId: String? = null
+)
+
+@Serializable
+data class StudyPlanInputConfigDto(
+    val startDate: String? = null,
+    val horizonDays: Int? = null,
+    val targetExamDate: String? = null,
+    val subjectIds: List<String> = emptyList(),
+    val taskIds: List<String> = emptyList(),
+    val availability: List<AvailabilityDto> = emptyList(),
+    val maxDailyMinutes: Int? = null,
+    val preferredStudyPeriod: String? = null,
+    val breakMinutes: Int? = null,
+    val preferredSessionMinutes: Int? = null,
+    val requirements: String? = null,
+    val includeExistingTasks: Boolean = true,
+    val useLearningProfile: Boolean = true,
+    val includeMoodContext: Boolean = false
+)
+
+@Serializable
+data class StudyPlanDto(
+    val _id: String,
+    val title: String,
+    val summary: String? = null,
+    val status: String = "DRAFT",
+    val generationId: String? = null,
+    val parentPlanId: String? = null,
+    val version: Int = 1,
+    val inputConfig: StudyPlanInputConfigDto? = null,
+    val proposedSessions: List<SessionRequest> = emptyList(),
+    val warnings: List<String> = emptyList(),
+    val createdAt: String? = null,
+    val acceptedAt: String? = null,
+    val rejectedAt: String? = null
 )
 
 @Serializable
 data class SchedulePreviewResponse(
-    val preview: List<SessionRequest>
+    val preview: List<SessionRequest> = emptyList(),
+    val plan: StudyPlanDto? = null
+)
+
+@Serializable
+data class StudyPlansResponse(val plans: List<StudyPlanDto> = emptyList())
+
+@Serializable
+data class StudyPlanResponse(val plan: StudyPlanDto)
+
+@Serializable
+data class UpdateDraftPlanRequest(
+    val title: String? = null,
+    val summary: String? = null,
+    val proposedSessions: List<SessionRequest>
 )
 
 @Serializable
 data class AcceptScheduleRequest(
-    val sessions: List<SessionRequest>
+    val sessions: List<SessionRequest> = emptyList()
+)
+
+@Serializable
+data class AcceptPlanResponse(
+    val plan: StudyPlanDto,
+    val sessions: List<StudySessionDto> = emptyList()
 )
 
 @Serializable
@@ -239,6 +314,20 @@ data class DistractingAppDto(
 )
 
 @Serializable
+data class DailyStudyMinuteDto(
+    val date: String,
+    val totalMin: Int,
+    val sessionCount: Int = 0
+)
+
+@Serializable
+data class RecentQuizScoreDto(
+    val quizId: String,
+    val score: Int,
+    val attemptedAt: String? = null
+)
+
+@Serializable
 data class ProgressOverviewDto(
     val xp: Int,
     val level: Int,
@@ -246,10 +335,21 @@ data class ProgressOverviewDto(
     val xpForNext: Int,
     val streaks: List<StreakDto> = emptyList(),
     val activeChallenges: List<ChallengeDto> = emptyList(),
+    val completedChallengeCount: Int = 0,
     val weeklyStudyMinutes: List<WeeklyStudyMinuteDto> = emptyList(),
+    val dailyStudyMinutes: List<DailyStudyMinuteDto> = emptyList(),
+    val totalCompletedStudyMinutes: Int = 0,
+    val completedStudySessions: Int = 0,
+    val scheduledStudySessions: Int = 0,
     val focusMinutes: Int,
+    val focusStats: FocusStatsDto? = null,
     val quizAverage: Int,
-    val moodAverage: Double
+    val quizAttemptCount: Int = 0,
+    val recentQuizScores: List<RecentQuizScoreDto> = emptyList(),
+    val moodAverage: Double,
+    val moodEntryCount: Int = 0,
+    val moodTrend: Double? = null,
+    val days: Int = 7
 )
 
 @Serializable
@@ -265,13 +365,18 @@ data class ChallengeDto(
     val challengeId: String,
     val progress: Int,
     val periodStart: String,
-    val completedAt: String? = null
+    val completedAt: String? = null,
+    val title: String? = null,
+    val target: Int? = null,
+    val xpReward: Int? = null,
+    val window: String? = null
 )
 
 @Serializable
 data class WeeklyStudyMinuteDto(
     val _id: String? = null,
-    val totalMin: Int
+    val totalMin: Int,
+    val sessionCount: Int = 0
 )
 
 @Serializable
@@ -351,6 +456,27 @@ interface MainApiService {
     @POST("api/v1/schedules/accept")
     suspend fun acceptSchedule(@Body request: AcceptScheduleRequest): SessionsResponse
 
+    @GET("api/v1/schedules/plans")
+    suspend fun getStudyPlans(): StudyPlansResponse
+
+    @GET("api/v1/schedules/plans/{planId}")
+    suspend fun getStudyPlan(@Path("planId") planId: String): StudyPlanResponse
+
+    @PATCH("api/v1/schedules/plans/{planId}")
+    suspend fun updateDraftPlan(
+        @Path("planId") planId: String,
+        @Body request: UpdateDraftPlanRequest
+    ): StudyPlanResponse
+
+    @POST("api/v1/schedules/plans/{planId}/accept")
+    suspend fun acceptStudyPlan(
+        @Path("planId") planId: String,
+        @Body request: AcceptScheduleRequest
+    ): AcceptPlanResponse
+
+    @POST("api/v1/schedules/plans/{planId}/reject")
+    suspend fun rejectStudyPlan(@Path("planId") planId: String): StudyPlanResponse
+
     // Quizzes
     @POST("api/v1/quizzes/generate")
     suspend fun generateQuiz(@Body request: GenerateQuizRequest): QuizDto
@@ -381,5 +507,5 @@ interface MainApiService {
     suspend fun getFocusStats(@Query("days") days: Int = 7): FocusStatsDto
 
     @GET("api/v1/progress/overview")
-    suspend fun getProgressOverview(): ProgressOverviewDto
+    suspend fun getProgressOverview(@Query("days") days: Int = 7): ProgressOverviewDto
 }

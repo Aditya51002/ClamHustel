@@ -15,7 +15,7 @@ app.use(cors({
 }));
 
 // Body parser
-app.use(express.json({ limit: '10kb' }));
+app.use(express.json({ limit: '50kb' }));
 
 // Logging
 app.use(pinoHttp({
@@ -64,7 +64,8 @@ app.use((err, req, res, next) => {
   res.status(statusCode).json({
     error: {
       code,
-      message
+      message,
+      ...(err.details ? { details: err.details } : {})
     }
   });
 });

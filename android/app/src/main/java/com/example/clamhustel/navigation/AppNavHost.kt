@@ -361,7 +361,10 @@ fun AppNavHost(
                                 }
                                 composable(AppRoutes.Progress) {
                                     ProgressScreen(
-                                        onBack = { mainNavController.popBackStack() }
+                                        onBack = { mainNavController.popBackStack() },
+                                        onNavigateToFocus = { navigateTopLevel(Screen.Focus.route) },
+                                        onNavigateToPlanner = { openPlannerRoute(AppRoutes.PlannerPlan) },
+                                        onNavigateToQuizzes = { openPlannerRoute(AppRoutes.PlannerQuizzes) }
                                     )
                                 }
                                 composable(AppRoutes.Challenges) {
