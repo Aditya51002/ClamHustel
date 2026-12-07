@@ -163,9 +163,11 @@ class ActiveFocusSessionStore @Inject constructor(
  * Pure deterministic recovery policy used across app reopen, process death, and device reboot.
  */
 object FocusRecoveryEvaluator {
+    private fun safeElapsedRealtime(): Long = runCatching { SystemClock.elapsedRealtime() }.getOrElse { 0L }
+
     fun evaluate(
         persisted: PersistedFocusSession?,
-        currentElapsedMs: Long = SystemClock.elapsedRealtime(),
+        currentElapsedMs: Long = safeElapsedRealtime(),
         currentWallMs: Long = System.currentTimeMillis(),
         afterReboot: Boolean = false
     ): RecoveredSessionResult {

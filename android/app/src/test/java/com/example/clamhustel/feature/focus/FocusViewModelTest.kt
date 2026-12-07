@@ -115,7 +115,6 @@ class FocusViewModelTest {
         viewModel.startSession(context)
         advanceUntilIdle()
 
-        println("DEBUG UI STATE: ${viewModel.uiState.value}")
         assertTrue(viewModel.uiState.value.isRunning)
         assertFalse(viewModel.uiState.value.isPaused)
 
@@ -132,7 +131,6 @@ class FocusViewModelTest {
         viewModel.requestEndSession(context)
         advanceUntilIdle()
 
-        println("DEBUG AFTER END: isRunning=${viewModel.uiState.value.isRunning}, showResultScreen=${viewModel.uiState.value.showResultScreen}, notice=${viewModel.uiState.value.statusNotice}")
         assertFalse(viewModel.uiState.value.isRunning)
         assertTrue(viewModel.uiState.value.showResultScreen)
 
@@ -149,18 +147,67 @@ class FocusViewModelTest {
 
         assertTrue(viewModel.uiState.value.isRunning)
         viewModel.requestEndSession(context)
+        advanceUntilIdle()
         assertTrue(viewModel.uiState.value.requiresCooldown)
         assertTrue(viewModel.uiState.value.isRunning)
 
         viewModel.dismissCooldown()
+        advanceUntilIdle()
         assertFalse(viewModel.uiState.value.requiresCooldown)
 
         viewModel.requestEndSession(context)
         viewModel.confirmStrictEnd(context)
         advanceUntilIdle()
 
-        println("DEBUG TEST 2 STATE: ${viewModel.uiState.value}")
         assertFalse(viewModel.uiState.value.isRunning)
         assertTrue(viewModel.uiState.value.showResultScreen)
+    }
+
+    @Test
+    fun `deep focus prompts permission dialog when blocking capability is absent while pomodoro works`() = runTest {
+        every { PermissionHelper.canStartBlocking(any()) } returns false
+        every { PermissionHelper.getStatus(any()) } returns com.example.clamhustel.feature.focus.domain.FocusPermissionStatus()
+
+        viewModel.setActiveTab("Deep Focus")
+        viewModel.startSession(context)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.isRunning)
+        assertTrue(viewModel.uiState.value.showPermissionWizard)
+
+        viewModel.dismissPermissionWizard()
+        viewModel.setActiveTab("Pomodoro")
+        viewModel.startSession(context)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.isRunning)
+        assertFalse(viewModel.uiState.value.showPermissionWizard)
+    }
+
+    @Test
+    fun `service start failure rolls back session and reports honest error notice`() = runTest {
+        every { context.startForegroundService(any()) } throws SecurityException("Foreground start denied")
+
+        viewModel.startSession(context)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.isRunning)
+        assertEquals("Foreground start denied", viewModel.uiState.value.statusNotice)
+    }
+
+    @Test
+    fun `skipPomodoroPhase advances from focus to short break and back to focus`() = runTest {
+        viewModel.startSession(context)
+        advanceUntilIdle()
+
+        assertEquals(com.example.clamhustel.feature.focus.domain.PomodoroPhase.FOCUS, viewModel.uiState.value.pomodoroPhase)
+
+        viewModel.skipPomodoroPhase(context)
+        advanceUntilIdle()
+        assertEquals(com.example.clamhustel.feature.focus.domain.PomodoroPhase.SHORT_BREAK, viewModel.uiState.value.pomodoroPhase)
+
+        viewModel.skipPomodoroPhase(context)
+        advanceUntilIdle()
+        assertEquals(com.example.clamhustel.feature.focus.domain.PomodoroPhase.FOCUS, viewModel.uiState.value.pomodoroPhase)
     }
 }

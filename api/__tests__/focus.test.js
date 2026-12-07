@@ -56,5 +56,83 @@ describe('Focus Module', () => {
 
     expect(endRes.statusCode).toBe(200);
     expect(endRes.body).toHaveProperty('completed', true);
+    expect(endRes.body).toHaveProperty('status', 'completed');
+  });
+
+  it('should handle idempotent repeat completion and reject completed->broken flip', async () => {
+    const startRes = await request(app)
+      .post('/api/v1/focus/sessions')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        mode: 'strict',
+        plannedMin: 25,
+        startedAt: new Date(Date.now() - 25 * 60000).toISOString(),
+        taskName: 'Physics'
+      });
+    const sessionId = startRes.body._id;
+
+    const firstEnd = await request(app)
+      .patch(`/api/v1/focus/sessions/${sessionId}/end`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ completed: true, actualMin: 120 });
+
+    expect(firstEnd.statusCode).toBe(200);
+    expect(firstEnd.body.actualMin).toBe(25);
+
+    const repeatEnd = await request(app)
+      .patch(`/api/v1/focus/sessions/${sessionId}/end`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ completed: true, actualMin: 25 });
+
+    expect(repeatEnd.statusCode).toBe(200);
+    expect(repeatEnd.body.status).toBe('completed');
+
+    const flipAttempt = await request(app)
+      .patch(`/api/v1/focus/sessions/${sessionId}/end`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ completed: false, actualMin: 5 });
+
+    expect(flipAttempt.statusCode).toBe(409);
+  });
+
+  it('should reject distractions after session ends and return extended stats', async () => {
+    const startRes = await request(app)
+      .post('/api/v1/focus/sessions')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        mode: 'normal',
+        plannedMin: 15,
+        startedAt: new Date(Date.now() - 15 * 60000).toISOString()
+      });
+    const sessionId = startRes.body._id;
+
+    const distractRes = await request(app)
+      .post(`/api/v1/focus/sessions/${sessionId}/distractions`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        attempts: [{ packageName: 'com.instagram.android', appLabel: 'Instagram', at: new Date().toISOString() }]
+      });
+    expect(distractRes.statusCode).toBe(201);
+
+    await request(app)
+      .patch(`/api/v1/focus/sessions/${sessionId}/end`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ completed: true, actualMin: 15 });
+
+    const lateDistract = await request(app)
+      .post(`/api/v1/focus/sessions/${sessionId}/distractions`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        attempts: [{ packageName: 'com.instagram.android', appLabel: 'Instagram', at: new Date().toISOString() }]
+      });
+    expect(lateDistract.statusCode).toBe(409);
+
+    const statsRes = await request(app)
+      .get('/api/v1/focus/stats?days=7')
+      .set('Authorization', `Bearer ${accessToken}`);
+    expect(statsRes.statusCode).toBe(200);
+    expect(statsRes.body).toHaveProperty('completedSessions', 1);
+    expect(statsRes.body).toHaveProperty('totalDistractions', 1);
+    expect(Array.isArray(statsRes.body.dailyMinutes)).toBe(true);
   });
 });

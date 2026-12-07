@@ -2,6 +2,8 @@ package com.example.clamhustel.feature.focus
 
 import com.example.clamhustel.feature.focus.domain.FocusSessionManager
 import com.example.clamhustel.feature.focus.domain.FocusSessionState
+import com.example.clamhustel.feature.focus.domain.PomodoroConfig
+import com.example.clamhustel.feature.focus.domain.PomodoroPhase
 import com.example.clamhustel.feature.focus.domain.shouldBlock
 import org.junit.Assert.*
 import org.junit.Test
@@ -88,5 +90,71 @@ class FocusSessionManagerTest {
         assertEquals(now, state.startedAt)
         assertEquals(plannedMin, state.plannedMin)
         assertEquals(plannedMin * 60, state.timeLeftSec)
+    }
+
+    @Test
+    fun `isSessionActive and isBlockingActive are false when idle paused completed or on break`() {
+        val manager = FocusSessionManager("normal", 25)
+        assertFalse(manager.isSessionActive())
+        assertFalse(manager.isBlockingActive())
+
+        manager.start(startedAt = 1_000L, plannedMin = 25, elapsedNowMs = 10_000L)
+        assertTrue(manager.isSessionActive())
+        assertTrue(manager.isBlockingActive())
+
+        manager.pause(elapsedNowMs = 70_000L)
+        assertFalse(manager.isSessionActive())
+        assertFalse(manager.isBlockingActive())
+
+        manager.resume(elapsedNowMs = 130_000L)
+        assertTrue(manager.isSessionActive())
+
+        // Break phase must not trigger app blocking even while running
+        manager.advancePomodoroPhase(elapsedNowMs = 200_000L, wallNowMs = 200_000L)
+        assertEquals(PomodoroPhase.SHORT_BREAK, manager.getState().pomodoroPhase)
+        assertTrue(manager.isSessionActive())
+        assertFalse(manager.isBlockingActive())
+    }
+
+    @Test
+    fun `syncMonotonic subtracts pause duration accurately and completes when elapsed`() {
+        val manager = FocusSessionManager("normal", 1)
+        manager.start(
+            startedAt = 5_000_000L,
+            plannedMin = 1,
+            pomodoroConfig = PomodoroConfig(focusMin = 1),
+            elapsedNowMs = 10_000L
+        )
+
+        // 20s active elapsed -> 40s left
+        val after20s = manager.syncMonotonic(elapsedNowMs = 30_000L)
+        assertEquals(40, after20s.timeLeftSec)
+        assertEquals(20, after20s.elapsedSec)
+
+        // Pause for 50s monotonic; should remain at 40s left upon resume
+        manager.pause(elapsedNowMs = 30_000L)
+        manager.resume(elapsedNowMs = 80_000L)
+        val rightAfterResume = manager.syncMonotonic(elapsedNowMs = 80_000L)
+        assertEquals(40, rightAfterResume.timeLeftSec)
+
+        // Another 40s active -> completes at elapsedNowMs = 120_000L
+        val completed = manager.syncMonotonic(elapsedNowMs = 120_000L)
+        assertEquals(FocusSessionState.COMPLETED, completed.state)
+        assertEquals(0, completed.timeLeftSec)
+    }
+
+    @Test
+    fun `non-blocking cached check respects runtime allowlist and pause state`() {
+        val manager = FocusSessionManager("normal", 25)
+        manager.updateBlockedAppsCache(setOf("com.instagram.android", "com.android.settings"))
+        manager.start(elapsedNowMs = 1_000L)
+
+        assertTrue(manager.isBlockingActive() && manager.shouldBlock("com.instagram.android"))
+        // System settings is allowlisted safely even if mistakenly added to blocked cache
+        assertFalse(manager.shouldBlock("com.android.settings"))
+        assertFalse(manager.shouldBlock("com.android.systemui"))
+
+        manager.pause(elapsedNowMs = 2_000L)
+        assertFalse(manager.isBlockingActive())
     }
 }

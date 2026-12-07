@@ -368,9 +368,8 @@ class FocusViewModel @Inject constructor(
             val effectiveTaskName = state.taskName.ifBlank { context.getString(R.string.focus_session_default_name) }
             val startedAtMs = System.currentTimeMillis()
 
-            var remoteSessionId: String? = null
             var offlineFallback = false
-            try {
+            val remoteSessionId: String = try {
                 val res = focusRepository.startSession(
                     mode = mode,
                     plannedMin = durationMinutes,
@@ -378,10 +377,10 @@ class FocusViewModel @Inject constructor(
                     subjectId = state.selectedSubjectId,
                     taskName = effectiveTaskName
                 )
-                remoteSessionId = res._id
+                res._id
             } catch (_: Exception) {
                 offlineFallback = true
-                remoteSessionId = "local_$startedAtMs"
+                "local_$startedAtMs"
             }
 
             focusSessionManager.start(
