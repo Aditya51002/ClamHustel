@@ -21,6 +21,8 @@ private val Context.focusSessionDataStore: DataStore<Preferences> by preferences
 
 data class PersistedFocusSession(
     val sessionId: String? = null,
+    val localSessionKey: String? = null,
+    val plannedSessionId: String? = null,
     val state: FocusSessionState = FocusSessionState.IDLE,
     val focusKind: String = "Pomodoro", // "Pomodoro" | "Deep Focus"
     val mode: String = "normal",        // "normal" | "strict"
@@ -66,6 +68,8 @@ class ActiveFocusSessionStore @Inject constructor(
 
     private object Keys {
         val SESSION_ID = stringPreferencesKey("session_id")
+        val LOCAL_SESSION_KEY = stringPreferencesKey("local_session_key")
+        val PLANNED_SESSION_ID = stringPreferencesKey("planned_session_id")
         val STATE = stringPreferencesKey("state")
         val FOCUS_KIND = stringPreferencesKey("focus_kind")
         val MODE = stringPreferencesKey("mode")
@@ -92,6 +96,8 @@ class ActiveFocusSessionStore @Inject constructor(
         val nowWall = System.currentTimeMillis()
         dataStore.edit { prefs ->
             if (session.sessionId != null) prefs[Keys.SESSION_ID] = session.sessionId else prefs.remove(Keys.SESSION_ID)
+            if (session.localSessionKey != null) prefs[Keys.LOCAL_SESSION_KEY] = session.localSessionKey else prefs.remove(Keys.LOCAL_SESSION_KEY)
+            if (session.plannedSessionId != null) prefs[Keys.PLANNED_SESSION_ID] = session.plannedSessionId else prefs.remove(Keys.PLANNED_SESSION_ID)
             prefs[Keys.STATE] = session.state.name
             prefs[Keys.FOCUS_KIND] = session.focusKind
             prefs[Keys.MODE] = session.mode
@@ -131,6 +137,8 @@ class ActiveFocusSessionStore @Inject constructor(
 
         return PersistedFocusSession(
             sessionId = prefs[Keys.SESSION_ID],
+            localSessionKey = prefs[Keys.LOCAL_SESSION_KEY],
+            plannedSessionId = prefs[Keys.PLANNED_SESSION_ID],
             state = state,
             focusKind = prefs[Keys.FOCUS_KIND] ?: "Pomodoro",
             mode = prefs[Keys.MODE] ?: "normal",

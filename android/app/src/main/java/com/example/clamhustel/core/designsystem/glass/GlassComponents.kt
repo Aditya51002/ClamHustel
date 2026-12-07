@@ -13,24 +13,40 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -51,6 +67,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -58,6 +76,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,6 +86,7 @@ import androidx.compose.ui.unit.sp
 import com.example.clamhustel.ui.theme.Glass
 import com.example.clamhustel.ui.theme.GlassShapes
 import com.example.clamhustel.ui.theme.GlassSpacing
+import dev.chrisbanes.haze.HazeState
 
 @Composable
 fun FocalCard(
@@ -219,12 +240,216 @@ fun GlassPasswordField(
 fun glassTopAppBarColors(): TopAppBarColors {
     val colors = Glass.colors
     return TopAppBarDefaults.topAppBarColors(
-        containerColor = colors.canvas,
-        scrolledContainerColor = colors.surfaceSolid,
+        containerColor = Color.Transparent,
+        scrolledContainerColor = Color.Transparent,
         titleContentColor = colors.textPrimary,
         navigationIconContentColor = colors.textPrimary,
         actionIconContentColor = colors.textSecondary
     )
+}
+
+@Composable
+fun GlassTopOverlayBar(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    hazeState: HazeState? = LocalHazeState.current,
+    navigationIcon: @Composable () -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {},
+    bottomContent: @Composable () -> Unit = {}
+) {
+    val colors = Glass.colors
+    val tokens = Glass.tokens
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .backdropGlass(
+                state = hazeState,
+                shape = RectangleShape,
+                tint = tokens.chromeTintStrong,
+                fallbackColor = tokens.fallbackSurface,
+                borderWidth = 0.dp,
+                overlayGradient = Brush.verticalGradient(
+                    listOf(tokens.chromeScrimTop, tokens.chromeScrimBottom)
+                )
+            )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .displayCutoutPadding()
+                .heightIn(min = GlassSpacing.TopBarContentHeight)
+                .padding(horizontal = GlassSpacing.Space4),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            navigationIcon()
+            Spacer(modifier = Modifier.width(GlassSpacing.Space4))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = if (subtitle != null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                content = actions
+            )
+        }
+        bottomContent()
+        HorizontalDivider(color = tokens.chromeBorder)
+    }
+}
+
+@Composable
+fun GlassPromptPill(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = Glass.colors
+    val tokens = Glass.tokens
+    Box(
+        modifier = modifier
+            .heightIn(min = GlassSpacing.ControlTarget)
+            .clip(GlassShapes.Pill)
+            .background(tokens.assistantBubbleFill, GlassShapes.Pill)
+            .border(GlassSpacing.Space1, tokens.assistantBubbleBorder, GlassShapes.Pill)
+            .pressable(onClick = onClick)
+            .padding(horizontal = GlassSpacing.CardPadding, vertical = GlassSpacing.Space10),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            color = colors.textPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+fun GlassChatComposer(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    onSend: () -> Unit,
+    sendContentDescription: String,
+    isLoading: Boolean,
+    modifier: Modifier = Modifier,
+    hazeState: HazeState? = LocalHazeState.current
+) {
+    val colors = Glass.colors
+    val tokens = Glass.tokens
+    val canSend = value.isNotBlank() && !isLoading
+
+    val sendContainerColor by animateColorAsState(
+        targetValue = if (canSend) colors.accent else colors.surfaceQuiet,
+        animationSpec = tween(180),
+        label = "composerSendBg"
+    )
+    val sendIconTint by animateColorAsState(
+        targetValue = if (canSend) colors.onAccent else colors.textTertiary,
+        animationSpec = tween(180),
+        label = "composerSendTint"
+    )
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+            .padding(horizontal = GlassSpacing.ScreenHorizontal, vertical = GlassSpacing.DockVertical)
+            .shadow(
+                elevation = tokens.shadowElevation,
+                shape = GlassShapes.Composer,
+                clip = false
+            )
+            .backdropGlass(
+                state = hazeState,
+                shape = GlassShapes.Composer,
+                tint = tokens.chromeTintStrong,
+                fallbackColor = tokens.fallbackSurface,
+                borderTop = tokens.chromeHighlight,
+                borderBottom = tokens.chromeBorder
+            )
+            .padding(start = GlassSpacing.CardPadding, end = GlassSpacing.Space4, top = GlassSpacing.Space4, bottom = GlassSpacing.Space4)
+            .testTag("assistant_glass_composer"),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = GlassSpacing.ControlTarget)
+                .padding(vertical = GlassSpacing.Space10),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            if (value.isEmpty()) {
+                Text(
+                    text = placeholder,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textTertiary
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                enabled = !isLoading,
+                maxLines = 4,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
+                cursorBrush = SolidColor(colors.accent),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                    imeAction = ImeAction.Send
+                ),
+                keyboardActions = KeyboardActions(
+                    onSend = { if (canSend) onSend() }
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("assistant_composer_input")
+            )
+        }
+
+        IconButton(
+            onClick = onSend,
+            enabled = canSend,
+            modifier = Modifier
+                .size(GlassSpacing.ControlTarget)
+                .clip(CircleShape)
+                .background(sendContainerColor, CircleShape)
+                .semantics { contentDescription = sendContentDescription }
+                .testTag("assistant_send_button")
+        ) {
+            if (isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(GlassSpacing.IconSize),
+                    strokeWidth = GlassSpacing.Space2,
+                    color = colors.accentAlt
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Send,
+                    contentDescription = null,
+                    tint = sendIconTint
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -362,9 +587,11 @@ fun GlassNavDock(
     items: List<GlassNavItem>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hazeState: HazeState? = LocalHazeState.current
 ) {
     val colors = Glass.colors
+    val tokens = Glass.tokens
 
     Row(
         modifier = modifier
@@ -376,13 +603,17 @@ fun GlassNavDock(
             .fillMaxWidth()
             .height(GlassSpacing.DockHeight)
             .shadow(
-                elevation = 14.dp,
+                elevation = tokens.shadowElevation,
                 shape = GlassShapes.Pill,
                 clip = false
             )
-            .glassSurface(
-                GlassLevel.Focal,
-                GlassShapes.Pill
+            .backdropGlass(
+                state = hazeState,
+                shape = GlassShapes.Pill,
+                tint = tokens.chromeTintStrong,
+                fallbackColor = tokens.fallbackSurface,
+                borderTop = tokens.chromeHighlight,
+                borderBottom = tokens.chromeBorder
             )
             .padding(horizontal = 8.dp, vertical = 6.dp)
             .testTag("global_navigation_dock"),

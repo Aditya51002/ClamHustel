@@ -12,6 +12,33 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.unit.Dp
+
+@Immutable
+data class GlassTokens(
+    val blurRadius: Dp,
+    val noiseFactor: Float,
+    val chromeTint: Color,
+    val chromeTintStrong: Color,
+    val chromeScrimTop: Color,
+    val chromeScrimBottom: Color,
+    val chromeBorder: Color,
+    val chromeHighlight: Color,
+    val fallbackSurface: Color,
+    val shadowElevation: Dp,
+    val drawerShadowElevation: Dp,
+    val drawerTintTop: Color,
+    val drawerTintBottom: Color,
+    val drawerFallbackSurface: Color,
+    val drawerSelectedContainer: Color,
+    val drawerSelectedBorder: Color,
+    val drawerScrim: Color,
+    val assistantBubbleFill: Color,
+    val assistantBubbleBorder: Color,
+    val userBubbleStart: Color,
+    val userBubbleEnd: Color,
+    val userBubbleBorder: Color
+)
 
 @Immutable
 data class GlassColors(
@@ -74,11 +101,64 @@ val LightGlassColors = GlassColors(
     textTertiary = Color(0xFF6B6C80)
 )
 
+val DarkGlassTokens = GlassTokens(
+    blurRadius = 22.dp,
+    noiseFactor = 0.08f,
+    chromeTint = Color(0x6E12131F),
+    chromeTintStrong = Color(0x94141625),
+    chromeScrimTop = Color(0xCC090A0F),
+    chromeScrimBottom = Color(0x28090A0F),
+    chromeBorder = Color(0x29FFFFFF),
+    chromeHighlight = Color(0x47FFFFFF),
+    fallbackSurface = Color(0xEB151622),
+    shadowElevation = 14.dp,
+    drawerShadowElevation = 20.dp,
+    drawerTintTop = Color(0xB3161829),
+    drawerTintBottom = Color(0xCC0D0E18),
+    drawerFallbackSurface = Color(0xF5151622),
+    drawerSelectedContainer = Color(0x335B5CE6),
+    drawerSelectedBorder = Color(0x4DA78BFA),
+    drawerScrim = Color(0xA6090A0F),
+    assistantBubbleFill = Color(0x20FFFFFF),
+    assistantBubbleBorder = Color(0x29FFFFFF),
+    userBubbleStart = Color(0xE05B5CE6),
+    userBubbleEnd = Color(0xE07C5CE6),
+    userBubbleBorder = Color(0x42FFFFFF)
+)
+
+val LightGlassTokens = GlassTokens(
+    blurRadius = 20.dp,
+    noiseFactor = 0.04f,
+    chromeTint = Color(0xADFFFFFF),
+    chromeTintStrong = Color(0xC7F7F5FF),
+    chromeScrimTop = Color(0xE0F7F5FF),
+    chromeScrimBottom = Color(0x38F7F5FF),
+    chromeBorder = Color(0x8CD1C9E8),
+    chromeHighlight = Color(0xCCFFFFFF),
+    fallbackSurface = Color(0xF0FFFFFF),
+    shadowElevation = 12.dp,
+    drawerShadowElevation = 18.dp,
+    drawerTintTop = Color(0xCCF7F5FF),
+    drawerTintBottom = Color(0xE0EDE8FA),
+    drawerFallbackSurface = Color(0xF7F7F5FF),
+    drawerSelectedContainer = Color(0x1F5947D8),
+    drawerSelectedBorder = Color(0x405947D8),
+    drawerScrim = Color(0x6B17172B),
+    assistantBubbleFill = Color(0xDBFFFFFF),
+    assistantBubbleBorder = Color(0xB8DCD7EA),
+    userBubbleStart = Color(0xEB5947D8),
+    userBubbleEnd = Color(0xEB7255D6),
+    userBubbleBorder = Color(0x40FFFFFF)
+)
+
 val LocalGlassColors = staticCompositionLocalOf { DarkGlassColors }
+val LocalGlassTokens = staticCompositionLocalOf { DarkGlassTokens }
 
 object Glass {
     val colors: GlassColors
         @Composable @ReadOnlyComposable get() = LocalGlassColors.current
+    val tokens: GlassTokens
+        @Composable @ReadOnlyComposable get() = LocalGlassTokens.current
 }
 
 fun GlassColors.forToken(token: String): Color = when (token) {
@@ -118,7 +198,11 @@ fun AppTheme(
     content: @Composable () -> Unit
 ) {
     val glass = if (darkTheme) DarkGlassColors else LightGlassColors
-    androidx.compose.runtime.CompositionLocalProvider(LocalGlassColors provides glass) {
+    val tokens = if (darkTheme) DarkGlassTokens else LightGlassTokens
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalGlassColors provides glass,
+        LocalGlassTokens provides tokens
+    ) {
         MaterialTheme(
             colorScheme = glass.toMaterial(),
             typography = Typography,
@@ -155,17 +239,21 @@ object GlassSpacing {
     val FabClearance = 80.dp
     val DockClearance = 96.dp
     val ControlTarget = 48.dp
+    val TopBarContentHeight = 56.dp
     val RowMinHeight = 56.dp
     val DockHeight = 60.dp
     val IconSize = 22.dp
     val RowIconGap = 14.dp
     val DockHorizontal = 24.dp
-    val DockVertical = 8.dp
+    val DockVertical = 10.dp
     val ProgressTrackHeight = 6.dp
 }
 
 object GlassShapes {
     val Card = RoundedCornerShape(20.dp)
     val Button = RoundedCornerShape(14.dp)
+    val ChatBubble = RoundedCornerShape(18.dp)
+    val Composer = RoundedCornerShape(28.dp)
+    val DrawerSheet = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp)
     val Pill = CircleShape
 }

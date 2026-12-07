@@ -21,6 +21,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.clamhustel.R
 import com.example.clamhustel.core.designsystem.glass.FeatureRow
 import com.example.clamhustel.core.designsystem.glass.FocalCard
+import com.example.clamhustel.core.designsystem.glass.LocalTopBarClearance
 import com.example.clamhustel.core.designsystem.glass.PrimaryButton
 import com.example.clamhustel.core.designsystem.glass.SectionHeader
 import com.example.clamhustel.core.designsystem.glass.dockContentPadding
@@ -32,8 +33,13 @@ import com.example.clamhustel.feature.wellness.ui.journal.JournalScreen
 import com.example.clamhustel.feature.wellness.ui.journal.JournalViewModel
 import com.example.clamhustel.feature.wellness.ui.learningprofile.LearningProfileScreen
 import com.example.clamhustel.feature.wellness.ui.mood.MoodScreen
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import com.example.clamhustel.feature.wellness.ui.relaxation.BreathingScreen
 import com.example.clamhustel.feature.wellness.ui.relaxation.GroundingScreen
+import com.example.clamhustel.feature.wellness.ui.relaxation.RelaxationViewModel
 import com.example.clamhustel.feature.wellness.ui.stress.StressScreen
 import com.example.clamhustel.feature.wellness.ui.support.SupportScreen
 
@@ -103,6 +109,7 @@ fun WellnessMainScreen(
         if (currentRoute in tabRoutes) {
             PrimaryScrollableTabRow(
                 selectedTabIndex = selectedTab,
+                modifier = Modifier.padding(top = LocalTopBarClearance.current),
                 containerColor = Color.Transparent,
                 contentColor = Glass.colors.textPrimary,
                 edgePadding = GlassSpacing.ScreenHorizontal,
@@ -144,7 +151,7 @@ fun WellnessMainScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(dockContentPadding())
+                        .padding(dockContentPadding(includeTopBar = false))
                         .padding(horizontal = GlassSpacing.ScreenHorizontal, vertical = GlassSpacing.ItemGap),
                     verticalArrangement = Arrangement.spacedBy(GlassSpacing.SectionGap)
                 ) {
@@ -257,8 +264,42 @@ fun WellnessMainScreen(
                 }
             }
             composable("stress") { StressScreen(snackbarHostState = snackbarHostState) }
-            composable("breathing") { BreathingScreen(onFinish = { wellnessNavController.popBackStack() }) }
-            composable("grounding") { GroundingScreen(onComplete = { wellnessNavController.popBackStack() }) }
+            composable("breathing") {
+                val relaxationViewModel: RelaxationViewModel = hiltViewModel()
+                val awardedXp by relaxationViewModel.lastAwardedXp.collectAsState()
+                LaunchedEffect(Unit) { relaxationViewModel.clearAwardedXp() }
+                BreathingScreen(
+                    awardedXp = awardedXp,
+                    onCompleted = { cycles, durationSec ->
+                        relaxationViewModel.recordCompletion(
+                            type = "breathing",
+                            pattern = "box_4_4_4_4",
+                            cyclesCompleted = cycles,
+                            durationSec = durationSec,
+                            completed = true
+                        )
+                    },
+                    onFinish = { wellnessNavController.popBackStack() }
+                )
+            }
+            composable("grounding") {
+                val relaxationViewModel: RelaxationViewModel = hiltViewModel()
+                val scope = rememberCoroutineScope()
+                GroundingScreen(onComplete = {
+                    relaxationViewModel.recordCompletion(
+                        type = "grounding",
+                        pattern = "5_4_3_2_1",
+                        cyclesCompleted = 1,
+                        durationSec = 60,
+                        completed = true
+                    ) { xp ->
+                        if (xp > 0) {
+                            scope.launch { snackbarHostState.showSnackbar("Grounding complete! +$xp XP") }
+                        }
+                    }
+                    wellnessNavController.popBackStack()
+                })
+            }
             composable("support") { SupportScreen() }
         }
     }

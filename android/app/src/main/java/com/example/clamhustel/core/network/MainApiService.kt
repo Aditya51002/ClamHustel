@@ -65,6 +65,24 @@ data class StudySessionDto(
     val durationMin: Int,
     val goal: String? = null,
     val priority: String? = null,
+    val source: String? = null,
+    val status: String? = null,
+    val timezone: String? = null,
+    val scheduledStartAt: String? = null,
+    val scheduledEndAt: String? = null,
+    val actualStartedAt: String? = null,
+    val completedAt: String? = null,
+    val missedAt: String? = null,
+    val cancelledAt: String? = null,
+    val lateStartMinutes: Int = 0,
+    val prospectiveLateStartMinutes: Int = 0,
+    val xpEarned: Int = 0,
+    val xpAwarded: Boolean = false,
+    val potentialXp: Int = 20,
+    val baseXp: Int = 20,
+    val requiresAttention: Boolean = false,
+    val rescheduledCount: Int = 0,
+    val focusSessionId: String? = null,
     val done: Boolean? = null,
     val completed: Boolean? = null
 )
@@ -109,6 +127,7 @@ data class GenerateScheduleRequest(
     val preferredSessionMinutes: Int? = null,
     val requirements: String? = null,
     val includeExistingTasks: Boolean = true,
+    val taskSelectionMode: String? = null,
     val useLearningProfile: Boolean = true,
     val includeMoodContext: Boolean = false,
     val parentPlanId: String? = null
@@ -128,6 +147,7 @@ data class StudyPlanInputConfigDto(
     val preferredSessionMinutes: Int? = null,
     val requirements: String? = null,
     val includeExistingTasks: Boolean = true,
+    val taskSelectionMode: String? = null,
     val useLearningProfile: Boolean = true,
     val includeMoodContext: Boolean = false
 )
@@ -177,6 +197,58 @@ data class AcceptScheduleRequest(
 data class AcceptPlanResponse(
     val plan: StudyPlanDto,
     val sessions: List<StudySessionDto> = emptyList()
+)
+
+@Serializable
+data class StartStudySessionRequest(val focusSessionId: String? = null)
+
+@Serializable
+data class CompleteStudySessionRequest(val focusSessionId: String? = null)
+
+@Serializable
+data class RescheduleStudySessionRequest(
+    val date: String,
+    val startMin: Int,
+    val durationMin: Int? = null
+)
+
+@Serializable
+data class StudySessionActionResponse(val session: StudySessionDto)
+
+@Serializable
+data class CompleteStudySessionResponse(
+    val session: StudySessionDto,
+    val xpEarned: Int = 0,
+    val xpAwarded: Boolean = false,
+    val duplicate: Boolean = false
+)
+
+@Serializable
+data class StudySessionRewardResponse(
+    val sessionId: String,
+    val status: String,
+    val baseXp: Int = 20,
+    val intervals: Int = 4,
+    val lateStartMinutes: Int = 0,
+    val potentialXp: Int = 20,
+    val xpEarned: Int = 0,
+    val xpAwarded: Boolean = false
+)
+
+@Serializable
+data class AccountabilitySummaryDto(
+    val date: String,
+    val timezone: String = "UTC",
+    val upcomingSessions: List<StudySessionDto> = emptyList(),
+    val activeSession: StudySessionDto? = null,
+    val activeSessions: List<StudySessionDto> = emptyList(),
+    val attentionSessions: List<StudySessionDto> = emptyList(),
+    val completedSessions: List<StudySessionDto> = emptyList(),
+    val missedSessions: List<StudySessionDto> = emptyList(),
+    val xpEarnedToday: Int = 0,
+    val potentialXpRemaining: Int = 0,
+    val remainingPlannedMinutes: Int = 0,
+    val nextSessionCountdownSeconds: Long? = null
 )
 
 @Serializable
@@ -261,7 +333,8 @@ data class StartFocusSessionRequest(
     val startedAt: String,
     val themeId: String? = null,
     val subjectId: String? = null,
-    val taskName: String? = null
+    val taskName: String? = null,
+    val plannedSessionId: String? = null
 )
 
 @Serializable
@@ -278,7 +351,8 @@ data class FocusSessionResponse(
     val status: String? = null,
     val xpEarned: Int? = null,
     val subjectId: String? = null,
-    val taskName: String? = null
+    val taskName: String? = null,
+    val plannedSessionId: String? = null
 )
 
 @Serializable
@@ -291,7 +365,8 @@ data class EndFocusSessionRequest(
 data class DistractionItemDto(
     val packageName: String,
     val appLabel: String,
-    val at: String
+    val at: String,
+    val eventId: String? = null
 )
 
 @Serializable
@@ -346,6 +421,8 @@ data class RecentQuizScoreDto(
 @Serializable
 data class ProgressOverviewDto(
     val xp: Int,
+    val academicXp: Int = 0,
+    val wellbeingXp: Int = 0,
     val level: Int,
     val xpIntoLevel: Int,
     val xpForNext: Int,
@@ -386,6 +463,87 @@ data class ChallengeDto(
     val target: Int? = null,
     val xpReward: Int? = null,
     val window: String? = null
+)
+
+@Serializable
+data class AchievementDto(
+    val id: String,
+    val title: String,
+    val description: String = "",
+    val badgeName: String = "",
+    val category: String = "general",
+    val tier: String = "bronze",
+    val metric: String = "",
+    val target: Int = 1,
+    val progress: Int = 0,
+    val unlocked: Boolean = false,
+    val unlockedAt: String? = null
+)
+
+@Serializable
+data class AchievementsResponse(val achievements: List<AchievementDto> = emptyList())
+
+@Serializable
+data class QuestDto(
+    val id: String,
+    val challengeId: String = "",
+    val title: String,
+    val description: String = "",
+    val window: String = "weekly",
+    val category: String = "general",
+    val optional: Boolean = false,
+    val target: Int = 1,
+    val progress: Int = 0,
+    val xpReward: Int = 25,
+    val periodStart: String = "",
+    val periodEnd: String? = null,
+    val completed: Boolean = false,
+    val completedAt: String? = null
+)
+
+@Serializable
+data class QuestsResponse(
+    val quests: List<QuestDto> = emptyList(),
+    val daily: List<QuestDto> = emptyList(),
+    val weekly: List<QuestDto> = emptyList(),
+    val special: List<QuestDto> = emptyList()
+)
+
+@Serializable
+data class XpHistoryItemDto(
+    val id: String,
+    val eventType: String,
+    val sourceId: String = "",
+    val amount: Int,
+    val category: String = "general",
+    val description: String = "",
+    val createdAt: String? = null
+)
+
+@Serializable
+data class XpHistoryResponse(
+    val items: List<XpHistoryItemDto> = emptyList(),
+    val page: Int = 1,
+    val limit: Int = 20,
+    val total: Int = 0,
+    val hasMore: Boolean = false
+)
+
+@Serializable
+data class GamificationProfileDto(
+    val level: Int = 1,
+    val totalXp: Int = 0,
+    val academicXp: Int = 0,
+    val wellbeingXp: Int = 0,
+    val xpIntoLevel: Int = 0,
+    val xpForNext: Int = 100,
+    val progressPercent: Int = 0,
+    val streaks: List<StreakDto> = emptyList(),
+    val activeQuestsCount: Int = 0,
+    val completedQuestsCount: Int = 0,
+    val unlockedAchievementsCount: Int = 0,
+    val totalAchievementsCount: Int = 0,
+    val recentAchievements: List<AchievementDto> = emptyList()
 )
 
 @Serializable
@@ -457,6 +615,9 @@ interface MainApiService {
     @GET("api/v1/schedules")
     suspend fun getSchedules(@Query("from") from: String? = null, @Query("to") to: String? = null): SessionsResponse
 
+    @GET("api/v1/schedules/accountability/today")
+    suspend fun getAccountabilitySummary(@Query("date") date: String? = null): AccountabilitySummaryDto
+
     @POST("api/v1/schedules")
     suspend fun createSession(@Body request: SessionRequest): StudySessionDto
 
@@ -465,6 +626,33 @@ interface MainApiService {
 
     @DELETE("api/v1/schedules/{id}")
     suspend fun deleteSession(@Path("id") id: String): Response<Unit>
+
+    @POST("api/v1/schedules/{id}/start")
+    suspend fun startStudySession(
+        @Path("id") id: String,
+        @Body request: StartStudySessionRequest = StartStudySessionRequest()
+    ): StudySessionActionResponse
+
+    @POST("api/v1/schedules/{id}/complete")
+    suspend fun completeStudySession(
+        @Path("id") id: String,
+        @Body request: CompleteStudySessionRequest = CompleteStudySessionRequest()
+    ): CompleteStudySessionResponse
+
+    @POST("api/v1/schedules/{id}/miss")
+    suspend fun missStudySession(@Path("id") id: String): StudySessionActionResponse
+
+    @POST("api/v1/schedules/{id}/cancel")
+    suspend fun cancelStudySession(@Path("id") id: String): StudySessionActionResponse
+
+    @POST("api/v1/schedules/{id}/reschedule")
+    suspend fun rescheduleStudySession(
+        @Path("id") id: String,
+        @Body request: RescheduleStudySessionRequest
+    ): StudySessionActionResponse
+
+    @GET("api/v1/schedules/{id}/reward")
+    suspend fun getStudySessionReward(@Path("id") id: String): StudySessionRewardResponse
 
     @POST("api/v1/schedules/generate")
     suspend fun generateSchedule(@Body request: GenerateScheduleRequest): SchedulePreviewResponse
@@ -524,4 +712,20 @@ interface MainApiService {
 
     @GET("api/v1/progress/overview")
     suspend fun getProgressOverview(@Query("days") days: Int = 7): ProgressOverviewDto
+
+    // Gamification
+    @GET("api/v1/gamification/profile")
+    suspend fun getGamificationProfile(): GamificationProfileDto
+
+    @GET("api/v1/gamification/history")
+    suspend fun getGamificationHistory(
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20
+    ): XpHistoryResponse
+
+    @GET("api/v1/gamification/achievements")
+    suspend fun getAchievements(): AchievementsResponse
+
+    @GET("api/v1/gamification/quests")
+    suspend fun getQuests(): QuestsResponse
 }

@@ -3,6 +3,7 @@ package com.example.clamhustel.feature.study.domain
 import com.example.clamhustel.core.network.AvailabilityDto
 import com.example.clamhustel.core.network.SessionRequest
 import com.example.clamhustel.feature.study.data.local.StudySessionEntity
+import com.example.clamhustel.feature.study.data.local.StudySessionStatus
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -66,7 +67,8 @@ object SchedulePreviewValidator {
 
     /**
      * Validates an edited draft plan against time bounds, availability windows, daily study
-     * caps, exam dates, internal overlaps, and already persisted study sessions.
+     * caps (including existing active sessions), minimum breaks, exam dates, internal overlaps,
+     * and already persisted study sessions.
      */
     fun validateDraftPlan(
         sessions: List<SessionRequest>,
@@ -75,6 +77,7 @@ object SchedulePreviewValidator {
         horizonDays: Int? = null,
         availability: List<AvailabilityDto> = emptyList(),
         maxDailyMinutes: Int? = null,
+        breakMinutes: Int = 0,
         targetExamDate: LocalDate? = null,
         subjectExamDates: Map<String, LocalDate> = emptyMap(),
         validSubjectIds: Set<String>? = null,
@@ -90,39 +93,51 @@ object SchedulePreviewValidator {
         val errors = mutableListOf<String>()
         val conflictingIndices = mutableSetOf<Int>()
         val availabilityByDay = availability.groupBy { normalizeDayOfWeek(it.day) }
-        val existingByDate = existingSessions.groupBy { it.date }
+        val activeExistingByDate = existingSessions
+            .filter { it.status !in setOf(StudySessionStatus.CANCELLED, StudySessionStatus.MISSED) }
+            .groupBy { it.date }
         val horizonEnd = if (startDate != null && horizonDays != null && horizonDays > 0) {
             startDate.plusDays((horizonDays - 1).toLong())
         } else null
 
         val acceptedByDate = mutableMapOf<String, MutableList<Pair<Int, SessionRequest>>>()
         val dailyMinutes = mutableMapOf<String, Int>()
+        activeExistingByDate.forEach { (dateKey, dayList) ->
+            val existingSum = dayList.sumOf { it.durationMin }
+            if (existingSum > 0) {
+                dailyMinutes[dateKey] = existingSum
+            }
+        }
 
-        sessions.forEachIndexed { index, session ->
+        val minBreak = breakMinutes.coerceAtLeast(0)
+        val sortedIndexed = sessions.mapIndexed { idx, s -> idx to s }
+            .sortedWith(compareBy<Pair<Int, SessionRequest>> { it.second.date }.thenBy { it.second.startMin })
+
+        sortedIndexed.forEach { (index, session) ->
             if (validSubjectIds != null && session.subjectId !in validSubjectIds) {
                 errors += "Session ${index + 1} references an unknown subject."
                 conflictingIndices += index
-                return@forEachIndexed
+                return@forEach
             }
 
             if (session.durationMin <= 0 || session.durationMin > 480) {
                 errors += "Session '${session.title ?: session.goal ?: index + 1}' must be between 1 and 480 minutes."
                 conflictingIndices += index
-                return@forEachIndexed
+                return@forEach
             }
 
             val endMin = session.startMin + session.durationMin
             if (session.startMin < 0 || session.startMin >= 1440 || endMin > 1440) {
                 errors += "Session '${session.title ?: session.goal ?: index + 1}' extends outside 00:00–24:00."
                 conflictingIndices += index
-                return@forEachIndexed
+                return@forEach
             }
 
             val parsedDate = parseIsoDate(session.date)
             if (parsedDate == null) {
                 errors += "Session ${index + 1} has an invalid date (${session.date})."
                 conflictingIndices += index
-                return@forEachIndexed
+                return@forEach
             }
 
             if (parsedDate.isBefore(today)) {
@@ -161,7 +176,8 @@ object SchedulePreviewValidator {
             }
 
             val isoDate = parsedDate.format(DateTimeFormatter.ISO_LOCAL_DATE)
-            val overlapsExisting = existingByDate[isoDate].orEmpty().any { existing ->
+            val persistedOnDate = activeExistingByDate[isoDate].orEmpty()
+            val overlapsExisting = persistedOnDate.any { existing ->
                 slotsOverlap(session.startMin, endMin, existing.startMin, existing.startMin + existing.durationMin)
             }
             if (overlapsExisting) {
@@ -176,6 +192,27 @@ object SchedulePreviewValidator {
                 errors += "Overlapping sessions in draft on $isoDate around ${formatMin(session.startMin)}."
                 conflictingIndices += index
                 overlappingDraftPeers.forEach { (peerIndex, _) -> conflictingIndices += peerIndex }
+            }
+
+            if (minBreak > 0) {
+                val breaksExisting = persistedOnDate.any { existing ->
+                    !slotsOverlap(session.startMin, endMin, existing.startMin, existing.startMin + existing.durationMin) &&
+                        violatesBreakGap(session.startMin, endMin, existing.startMin, existing.startMin + existing.durationMin, minBreak)
+                }
+                if (breaksExisting) {
+                    errors += "Session on $isoDate (${formatMin(session.startMin)}–${formatMin(endMin)}) needs at least $minBreak min break from an existing session."
+                    conflictingIndices += index
+                }
+
+                val breakingDraftPeers = acceptedByDate[isoDate].orEmpty().filter { (_, other) ->
+                    !slotsOverlap(session.startMin, endMin, other.startMin, other.startMin + other.durationMin) &&
+                        violatesBreakGap(session.startMin, endMin, other.startMin, other.startMin + other.durationMin, minBreak)
+                }
+                if (breakingDraftPeers.isNotEmpty()) {
+                    errors += "Session on $isoDate (${formatMin(session.startMin)}–${formatMin(endMin)}) leaves less than $minBreak min break between consecutive sessions."
+                    conflictingIndices += index
+                    breakingDraftPeers.forEach { (peerIndex, _) -> conflictingIndices += peerIndex }
+                }
             }
 
             acceptedByDate.getOrPut(isoDate) { mutableListOf() }.add(index to session)
@@ -204,6 +241,15 @@ object SchedulePreviewValidator {
 
     private fun slotsOverlap(startA: Int, endA: Int, startB: Int, endB: Int): Boolean =
         startA < endB && endA > startB
+
+    private fun violatesBreakGap(startA: Int, endA: Int, startB: Int, endB: Int, breakMin: Int): Boolean {
+        if (breakMin <= 0) return false
+        return when {
+            endA <= startB -> (startB - endA) < breakMin
+            endB <= startA -> (startA - endB) < breakMin
+            else -> false
+        }
+    }
 
     private fun normalizeDayOfWeek(day: Int): Int = when (day) {
         0 -> 7 // 0 = Sunday -> ISO 7

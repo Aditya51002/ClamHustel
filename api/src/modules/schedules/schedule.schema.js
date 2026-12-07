@@ -53,6 +53,7 @@ exports.generateScheduleSchema = z.object({
     preferredSessionMinutes: z.number().int().min(15).max(240).optional(),
     requirements: z.string().trim().max(2000).optional(),
     includeExistingTasks: z.boolean().optional().default(true),
+    taskSelectionMode: z.enum(['ALL', 'SELECTED', 'NONE']).optional(),
     useLearningProfile: z.boolean().optional().default(true),
     includeMoodContext: z.boolean().optional().default(false),
     parentPlanId: objectIdSchema.nullable().optional()
@@ -89,4 +90,45 @@ exports.acceptScheduleSchema = z.object({
   body: z.object({
     sessions: z.array(draftSessionSchema).min(1)
   })
+});
+
+exports.sessionIdParamSchema = z.object({
+  params: z.object({
+    id: objectIdSchema
+  })
+});
+
+exports.startSessionSchema = z.object({
+  params: z.object({
+    id: objectIdSchema
+  }),
+  body: z.object({
+    focusSessionId: objectIdSchema.nullable().optional()
+  }).optional()
+});
+
+exports.completeSessionSchema = z.object({
+  params: z.object({
+    id: objectIdSchema
+  }),
+  body: z.object({
+    focusSessionId: objectIdSchema.nullable().optional()
+  }).optional()
+});
+
+exports.rescheduleSessionSchema = z.object({
+  params: z.object({
+    id: objectIdSchema
+  }),
+  body: z.object({
+    date: z.string().regex(isoDateRegex, 'Date must be YYYY-MM-DD'),
+    startMin: z.number().int().min(0).max(1439),
+    durationMin: z.number().int().positive().max(480).optional()
+  })
+});
+
+exports.accountabilitySummarySchema = z.object({
+  query: z.object({
+    date: z.string().regex(isoDateRegex, 'Date must be YYYY-MM-DD').optional()
+  }).optional()
 });

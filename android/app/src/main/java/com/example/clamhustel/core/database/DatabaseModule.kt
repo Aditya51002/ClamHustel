@@ -11,6 +11,7 @@ import com.example.clamhustel.feature.wellness.data.local.MoodDao
 import com.example.clamhustel.feature.study.data.local.SubjectDao
 import com.example.clamhustel.feature.study.data.local.TaskDao
 import com.example.clamhustel.feature.study.data.local.StudySessionDao
+import com.example.clamhustel.feature.focus.data.local.FocusDistractionDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -33,6 +34,34 @@ object DatabaseModule {
         }
     }
 
+<<<<<<< HEAD
+=======
+    val MIGRATION_2_3 = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `study_sessions` ADD COLUMN `title` TEXT")
+            db.execSQL("ALTER TABLE `study_sessions` ADD COLUMN `priority` TEXT NOT NULL DEFAULT 'med'")
+            db.execSQL("ALTER TABLE `study_sessions` ADD COLUMN `status` TEXT NOT NULL DEFAULT 'SCHEDULED'")
+            db.execSQL("UPDATE `study_sessions` SET `status` = 'COMPLETED' WHERE `done` = 1")
+            db.execSQL("ALTER TABLE `study_sessions` ADD COLUMN `timezone` TEXT NOT NULL DEFAULT 'UTC'")
+            db.execSQL("ALTER TABLE `study_sessions` ADD COLUMN `scheduledStartAt` INTEGER")
+            db.execSQL("ALTER TABLE `study_sessions` ADD COLUMN `scheduledEndAt` INTEGER")
+            db.execSQL("ALTER TABLE `study_sessions` ADD COLUMN `actualStartedAt` INTEGER")
+            db.execSQL("ALTER TABLE `study_sessions` ADD COLUMN `completedAt` INTEGER")
+            db.execSQL("ALTER TABLE `study_sessions` ADD COLUMN `missedAt` INTEGER")
+            db.execSQL("ALTER TABLE `study_sessions` ADD COLUMN `lateStartMinutes` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE `study_sessions` ADD COLUMN `xpEarned` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE `study_sessions` ADD COLUMN `xpAwarded` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE `study_sessions` ADD COLUMN `potentialXp` INTEGER NOT NULL DEFAULT 20")
+            db.execSQL("ALTER TABLE `study_sessions` ADD COLUMN `requiresAttention` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE `study_sessions` ADD COLUMN `rescheduledCount` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE `study_sessions` ADD COLUMN `focusSessionId` TEXT")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `focus_distraction_events` (`eventId` TEXT NOT NULL, `localSessionKey` TEXT NOT NULL, `remoteSessionId` TEXT, `packageName` TEXT NOT NULL, `appLabel` TEXT NOT NULL, `occurredAtIso` TEXT NOT NULL, `occurredAtMs` INTEGER NOT NULL, `isSynced` INTEGER NOT NULL, PRIMARY KEY(`eventId`))"
+            )
+        }
+    }
+
+>>>>>>> d8deaea (ui refactor 9 added offline sync support)
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): ClamHustleDatabase {
@@ -41,7 +70,11 @@ object DatabaseModule {
             ClamHustleDatabase::class.java,
             "clamhustle.db"
         )
+<<<<<<< HEAD
             .addMigrations(MIGRATION_1_2)
+=======
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+>>>>>>> d8deaea (ui refactor 9 added offline sync support)
             .build()
     }
 
@@ -65,4 +98,10 @@ object DatabaseModule {
 
     @Provides
     fun providePendingSyncOpDao(database: ClamHustleDatabase): PendingSyncOpDao = database.pendingSyncOpDao()
+<<<<<<< HEAD
+=======
+
+    @Provides
+    fun provideFocusDistractionDao(database: ClamHustleDatabase): FocusDistractionDao = database.focusDistractionDao()
+>>>>>>> d8deaea (ui refactor 9 added offline sync support)
 }

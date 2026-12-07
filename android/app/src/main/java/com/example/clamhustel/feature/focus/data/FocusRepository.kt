@@ -13,6 +13,11 @@ import com.example.clamhustel.core.offline.FocusOfflineSyncPayload
 import com.example.clamhustel.core.offline.OfflineCacheManager
 import com.example.clamhustel.core.offline.PendingSyncEnqueuer
 import com.example.clamhustel.core.offline.SyncOpType
+<<<<<<< HEAD
+=======
+import com.example.clamhustel.feature.focus.data.local.FocusDistractionDao
+import com.example.clamhustel.feature.focus.data.local.FocusDistractionEventEntity
+>>>>>>> d8deaea (ui refactor 9 added offline sync support)
 import com.example.clamhustel.feature.focus.domain.PomodoroConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -24,7 +29,12 @@ class FocusRepository @Inject constructor(
     private val apiService: MainApiService,
     private val userPreferencesManager: UserPreferencesManager,
     private val offlineCacheManager: OfflineCacheManager? = null,
+<<<<<<< HEAD
     private val pendingSyncEnqueuer: PendingSyncEnqueuer? = null
+=======
+    private val pendingSyncEnqueuer: PendingSyncEnqueuer? = null,
+    private val focusDistractionDao: FocusDistractionDao? = null
+>>>>>>> d8deaea (ui refactor 9 added offline sync support)
 ) {
     val blockedAppsFlow: Flow<Set<String>> = userPreferencesManager.blockedAppsFlow
     val focusThemeFlow: Flow<String> = userPreferencesManager.focusThemeFlow
@@ -60,17 +70,65 @@ class FocusRepository @Inject constructor(
         plannedMin: Int,
         themeId: String?,
         subjectId: String? = null,
-        taskName: String? = null
+        taskName: String? = null,
+        plannedSessionId: String? = null,
+        startedAtIso: String = java.time.Instant.now().toString()
     ): FocusSessionResponse {
         val request = StartFocusSessionRequest(
             mode = mode,
             plannedMin = plannedMin,
-            startedAt = java.time.Instant.now().toString(),
+            startedAt = startedAtIso,
             themeId = themeId,
             subjectId = subjectId,
-            taskName = taskName?.takeIf { it.isNotBlank() }
+            taskName = taskName?.takeIf { it.isNotBlank() },
+            plannedSessionId = plannedSessionId
         )
         return apiService.startFocusSession(request)
+    }
+
+    suspend fun persistDistractionLocally(
+        localSessionKey: String,
+        remoteSessionId: String?,
+        eventId: String,
+        packageName: String,
+        appLabel: String,
+        atIso: String,
+        occurredAtMs: Long = System.currentTimeMillis()
+    ) {
+        focusDistractionDao?.insertIgnore(
+            FocusDistractionEventEntity(
+                eventId = eventId,
+                localSessionKey = localSessionKey,
+                remoteSessionId = remoteSessionId?.takeUnless { it.startsWith("local_") },
+                packageName = packageName,
+                appLabel = appLabel,
+                occurredAtIso = atIso,
+                occurredAtMs = occurredAtMs,
+                isSynced = false
+            )
+        )
+    }
+
+    suspend fun attachRemoteSessionToDistractions(localSessionKey: String, remoteSessionId: String) {
+        focusDistractionDao?.attachRemoteSessionId(localSessionKey, remoteSessionId)
+    }
+
+    suspend fun getUnsyncedDistractions(localSessionKey: String): List<DistractionItemDto> {
+        val dao = focusDistractionDao ?: return emptyList()
+        return dao.getUnsyncedForSession(localSessionKey).map {
+            DistractionItemDto(
+                eventId = it.eventId,
+                packageName = it.packageName,
+                appLabel = it.appLabel,
+                at = it.occurredAtIso
+            )
+        }
+    }
+
+    suspend fun markDistractionsSynced(eventIds: List<String>) {
+        if (eventIds.isNotEmpty()) {
+            focusDistractionDao?.markSynced(eventIds)
+        }
     }
 
     suspend fun endSession(sessionId: String, completed: Boolean, actualMin: Int): FocusSessionResponse {

@@ -69,7 +69,12 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.clamhustel.R
 import com.example.clamhustel.core.designsystem.glass.GlassTextField
 import com.example.clamhustel.core.designsystem.glass.PrimaryButton
+import com.example.clamhustel.core.designsystem.glass.LocalDockVisible
 import com.example.clamhustel.core.designsystem.glass.dockContentPadding
+import com.example.clamhustel.core.designsystem.glass.dockOverlayBottomClearance
+import com.example.clamhustel.feature.study.data.StudyRepository
+import com.example.clamhustel.feature.study.data.local.StudySessionEntity
+import com.example.clamhustel.feature.study.data.local.StudySessionStatus
 import com.example.clamhustel.feature.study.data.local.TaskEntity
 import com.example.clamhustel.ui.theme.Glass
 import com.example.clamhustel.ui.theme.GlassShapes
@@ -77,8 +82,11 @@ import com.example.clamhustel.ui.theme.GlassSpacing
 import com.example.clamhustel.ui.theme.forToken
 import kotlinx.coroutines.launch
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -113,6 +121,13 @@ fun TasksScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = viewModel::openAddSheet,
+                modifier = Modifier.padding(
+                    bottom = if (LocalDockVisible.current) {
+                        dockOverlayBottomClearance() - GlassSpacing.Space18
+                    } else {
+                        GlassSpacing.Space0
+                    }
+                ),
                 containerColor = Glass.colors.accent,
                 contentColor = Glass.colors.onAccent
             ) {
@@ -183,7 +198,7 @@ fun TasksScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = dockContentPadding(hasFab = true),
+                    contentPadding = dockContentPadding(hasFab = true, includeTopBar = false),
                     verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space4)
                 ) {
                     items(uiState.tasks, key = { it.localId }) { task ->
@@ -271,6 +286,42 @@ fun TasksScreen(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Glass.colors.textSecondary
                                     )
+                                    val linkedList = task.remoteId?.let { uiState.linkedSessionsByTaskId[it] }.orEmpty()
+                                    if (linkedList.isNotEmpty()) {
+                                        val primarySession = linkedList.firstOrNull {
+                                            it.status == StudySessionStatus.IN_PROGRESS || it.status == StudySessionStatus.SCHEDULED
+                                        } ?: linkedList.first()
+                                        val timeFormatter = remember { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT) }
+                                        val startClock = LocalTime.of((primarySession.startMin / 60).coerceIn(0, 23), (primarySession.startMin % 60).coerceIn(0, 59))
+                                        val endMinTotal = (primarySession.startMin + primarySession.durationMin).coerceAtMost(1439)
+                                        val endClock = LocalTime.of(endMinTotal / 60, endMinTotal % 60)
+                                        val sessionStatusLabel = when {
+                                            primarySession.done || primarySession.status == StudySessionStatus.COMPLETED -> "Completed (+${primarySession.xpEarned} XP)"
+                                            primarySession.status == StudySessionStatus.IN_PROGRESS -> {
+                                                val xp = StudyRepository.computePotentialXp(primarySession.durationMin, primarySession.lateStartMinutes)
+                                                "In Progress · $xp XP"
+                                            }
+                                            primarySession.status == StudySessionStatus.MISSED -> "Missed · 0 XP"
+                                            else -> "Upcoming · ${primarySession.potentialXp} XP"
+                                        }
+                                        val sessionCountHint = if (linkedList.size > 1) " (${linkedList.size} sessions)" else ""
+                                        Text(
+                                            text = "Planned ${primarySession.date} · ${startClock.format(timeFormatter)}–${endClock.format(timeFormatter)} · $sessionStatusLabel$sessionCountHint",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Glass.colors.accentAlt
+                                        )
+                                    } else if (task.status != "done") {
+                                        val standaloneXp = when (task.priority) {
+                                            "high" -> 100
+                                            "med" -> 75
+                                            else -> 50
+                                        }
+                                        Text(
+                                            text = "Reward: $standaloneXp XP",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Glass.colors.accent
+                                        )
+                                    }
                                 }
                                 Box {
                                     IconButton(onClick = { menuExpanded = true }) {

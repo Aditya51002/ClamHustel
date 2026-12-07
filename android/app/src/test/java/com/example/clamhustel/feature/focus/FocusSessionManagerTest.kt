@@ -93,27 +93,34 @@ class FocusSessionManagerTest {
     }
 
     @Test
-    fun `isSessionActive and isBlockingActive are false when idle paused completed or on break`() {
+    fun `isSessionActive is true when running while isBlockingActive requires Deep Focus and FOCUS phase`() {
         val manager = FocusSessionManager("normal", 25)
         assertFalse(manager.isSessionActive())
         assertFalse(manager.isBlockingActive())
 
-        manager.start(startedAt = 1_000L, plannedMin = 25, elapsedNowMs = 10_000L)
+        // Pomodoro running must NOT activate Deep Focus app blocking
+        manager.start(startedAt = 1_000L, plannedMin = 25, focusKind = "Pomodoro", elapsedNowMs = 10_000L)
         assertTrue(manager.isSessionActive())
-        assertTrue(manager.isBlockingActive())
-
-        manager.pause(elapsedNowMs = 70_000L)
-        assertFalse(manager.isSessionActive())
         assertFalse(manager.isBlockingActive())
-
-        manager.resume(elapsedNowMs = 130_000L)
-        assertTrue(manager.isSessionActive())
 
         // Break phase must not trigger app blocking even while running
         manager.advancePomodoroPhase(elapsedNowMs = 200_000L, wallNowMs = 200_000L)
         assertEquals(PomodoroPhase.SHORT_BREAK, manager.getState().pomodoroPhase)
         assertTrue(manager.isSessionActive())
         assertFalse(manager.isBlockingActive())
+
+        // Deep Focus running + FOCUS phase activates blocking, paused disables blocking
+        manager.start(startedAt = 300_000L, plannedMin = 45, focusKind = "Deep Focus", elapsedNowMs = 300_000L)
+        assertTrue(manager.isSessionActive())
+        assertTrue(manager.isBlockingActive())
+
+        manager.pause(elapsedNowMs = 360_000L)
+        assertFalse(manager.isSessionActive())
+        assertFalse(manager.isBlockingActive())
+
+        manager.resume(elapsedNowMs = 420_000L)
+        assertTrue(manager.isSessionActive())
+        assertTrue(manager.isBlockingActive())
     }
 
     @Test
@@ -147,7 +154,7 @@ class FocusSessionManagerTest {
     fun `non-blocking cached check respects runtime allowlist and pause state`() {
         val manager = FocusSessionManager("normal", 25)
         manager.updateBlockedAppsCache(setOf("com.instagram.android", "com.android.settings"))
-        manager.start(elapsedNowMs = 1_000L)
+        manager.start(focusKind = "Deep Focus", elapsedNowMs = 1_000L)
 
         assertTrue(manager.isBlockingActive() && manager.shouldBlock("com.instagram.android"))
         // System settings is allowlisted safely even if mistakenly added to blocked cache

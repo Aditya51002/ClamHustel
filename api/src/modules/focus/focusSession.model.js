@@ -13,7 +13,8 @@ const focusSessionSchema = new mongoose.Schema({
   distractionCount: { type: Number, default: 0 },
   themeId: { type: String, default: 'default' },
   subjectId: { type: String },
-  taskName: { type: String, trim: true, maxlength: 120 }
+  taskName: { type: String, trim: true, maxlength: 120 },
+  plannedSessionId: { type: mongoose.Schema.Types.ObjectId, ref: 'StudySession', default: null }
 }, { timestamps: true });
 
 focusSessionSchema.index({ userId: 1, startedAt: -1 });

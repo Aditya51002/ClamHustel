@@ -163,3 +163,61 @@ def test_planner_enforces_exam_date_daily_limit_overlap_and_duplicates(mock_gene
     assert "overlap" in warning_text
     assert "daily limit" in warning_text
     assert "exam date" in warning_text
+
+
+@patch("app.routers.planner.generate_json")
+def test_planner_counts_existing_minutes_toward_daily_limit(mock_generate):
+    # Existing 60 min + proposed 90 min = 150 > maxDailyMinutes 120 -> must reject
+    mock_generate.return_value = PlannerResponse(
+        sessions=[
+            Session(subjectId="s1", date="2026-12-07", startMin=720, durationMin=90, goal="Exceeds combined daily limit"),
+            Session(subjectId="s1", date="2026-12-07", startMin=840, durationMin=60, goal="Fits within remaining 60m"),
+        ]
+    )
+    payload = {
+        "subjects": [{"id": "s1", "name": "Math", "difficulty": 3}],
+        "tasks": [],
+        "availability": [{"day": 1, "startMin": 540, "endMin": 1080}],
+        "horizonDays": 3,
+        "startDate": "2026-12-07",
+        "maxDailyMinutes": 120,
+        "existingScheduledSlots": [
+            {"date": "2026-12-07", "startMin": 540, "durationMin": 60}
+        ],
+    }
+
+    res = client.post("/v1/planner/generate", json=payload, headers=headers)
+    assert res.status_code == 200
+    data = res.json()
+    assert len(data["sessions"]) == 1
+    assert data["sessions"][0]["durationMin"] == 60
+    assert any("daily limit" in w.lower() for w in data["warnings"])
+
+
+@patch("app.routers.planner.generate_json")
+def test_planner_enforces_break_minutes_between_consecutive_sessions(mock_generate):
+    # Sorted by startMin: 540..600 accepted; 605..665 violates 15-min break; 620..680 satisfies 20-min gap
+    mock_generate.return_value = PlannerResponse(
+        sessions=[
+            Session(subjectId="s1", date="2026-12-07", startMin=620, durationMin=60, goal="Enough break"),
+            Session(subjectId="s1", date="2026-12-07", startMin=605, durationMin=60, goal="Too close"),
+            Session(subjectId="s1", date="2026-12-07", startMin=540, durationMin=60, goal="First block"),
+        ]
+    )
+    payload = {
+        "subjects": [{"id": "s1", "name": "Biology", "difficulty": 3}],
+        "tasks": [],
+        "availability": [{"day": 1, "startMin": 540, "endMin": 900}],
+        "horizonDays": 2,
+        "startDate": "2026-12-07",
+        "breakMinutes": 15,
+    }
+
+    res = client.post("/v1/planner/generate", json=payload, headers=headers)
+    assert res.status_code == 200
+    data = res.json()
+    goals = [s["goal"] for s in data["sessions"]]
+    assert "First block" in goals
+    assert "Enough break" in goals
+    assert "Too close" not in goals
+    assert any("break" in w.lower() for w in data["warnings"])

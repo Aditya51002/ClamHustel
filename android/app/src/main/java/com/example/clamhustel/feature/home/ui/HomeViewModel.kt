@@ -142,10 +142,22 @@ class HomeViewModel @Inject constructor(
                             _id = s.remoteId ?: "local_${s.localId}",
                             subjectId = s.subjectId,
                             taskId = s.taskId,
+<<<<<<< HEAD
+=======
+                            title = s.title,
+>>>>>>> d8deaea (ui refactor 9 added offline sync support)
                             date = s.date,
                             startMin = s.startMin,
                             durationMin = s.durationMin,
                             goal = s.goal,
+<<<<<<< HEAD
+=======
+                            status = s.status,
+                            xpEarned = s.xpEarned,
+                            xpAwarded = s.xpAwarded,
+                            potentialXp = s.potentialXp,
+                            requiresAttention = s.requiresAttention,
+>>>>>>> d8deaea (ui refactor 9 added offline sync support)
                             done = s.done,
                             completed = s.done
                         )

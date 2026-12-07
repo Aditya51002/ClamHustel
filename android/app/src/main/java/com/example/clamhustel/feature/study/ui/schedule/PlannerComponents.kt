@@ -122,7 +122,11 @@ fun PlanConfigurationForm(
     onUseLearningProfileChange: (Boolean) -> Unit,
     onIncludeMoodContextChange: (Boolean) -> Unit,
     onGeneratePlan: () -> Unit,
-    onClearForm: () -> Unit
+    onClearForm: () -> Unit,
+    onSelectAllTasks: () -> Unit = {},
+    onDeselectAllTasks: () -> Unit = {},
+    onTaskSearchQueryChange: (String) -> Unit = {},
+    onToggleShowAllTasks: () -> Unit = {}
 ) {
     val dateFormatter = remember { DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault()) }
 
@@ -338,17 +342,101 @@ fun PlanConfigurationForm(
             }
 
             if (uiState.includeExistingTasks && uiState.openTasks.isNotEmpty()) {
+                val query = uiState.taskSearchQuery.trim()
+                val matchingTasks = if (query.isBlank()) {
+                    uiState.openTasks
+                } else {
+                    uiState.openTasks.filter { it.title.contains(query, ignoreCase = true) }
+                }
+                val visibleTasks = if (uiState.showAllTasks || query.isNotBlank() || matchingTasks.size <= 8) {
+                    matchingTasks
+                } else {
+                    matchingTasks.take(8)
+                }
+                val unsyncedSelectedCount = uiState.openTasks.count { task ->
+                    val key = task.remoteId ?: task.localId.toString()
+                    key in uiState.selectedTaskIds && task.remoteId == null
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${uiState.selectedTaskIds.size} of ${uiState.openTasks.size} selected",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Glass.colors.accentAlt
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space4)) {
+                        TextButton(
+                            onClick = onSelectAllTasks,
+                            modifier = Modifier.testTag("planner_select_all_tasks")
+                        ) {
+                            Text("Select all")
+                        }
+                        TextButton(
+                            onClick = onDeselectAllTasks,
+                            modifier = Modifier.testTag("planner_deselect_all_tasks")
+                        ) {
+                            Text("Deselect all")
+                        }
+                    }
+                }
+
+                if (unsyncedSelectedCount > 0) {
+                    Text(
+                        text = "$unsyncedSelectedCount selected task(s) are local-only and will sync before plan generation.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Glass.colors.textSecondary
+                    )
+                }
+
+                if (uiState.openTasks.size > 5) {
+                    OutlinedTextField(
+                        value = uiState.taskSearchQuery,
+                        onValueChange = onTaskSearchQueryChange,
+                        label = { Text("Search open tasks") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("planner_task_search_input"),
+                        shape = GlassShapes.Button,
+                        colors = glassOutlinedTextFieldColors()
+                    )
+                }
+
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space8),
                     verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space4)
                 ) {
-                    uiState.openTasks.take(10).forEach { task ->
+                    visibleTasks.forEach { task ->
                         val key = task.remoteId ?: task.localId.toString()
                         val selected = key in uiState.selectedTaskIds
+                        val syncSuffix = if (task.remoteId == null) " · Local" else ""
                         FilterChip(
                             selected = selected,
                             onClick = { onToggleTask(key) },
-                            label = { Text(task.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            label = {
+                                Text(
+                                    "${task.title}$syncSuffix",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        )
+                    }
+                }
+
+                if (matchingTasks.size > 8 && query.isBlank()) {
+                    TextButton(
+                        onClick = onToggleShowAllTasks,
+                        modifier = Modifier.testTag("planner_toggle_all_tasks")
+                    ) {
+                        Text(
+                            if (uiState.showAllTasks) {
+                                "Show fewer tasks"
+                            } else {
+                                "Show all ${matchingTasks.size} tasks"
+                            }
                         )
                     }
                 }
@@ -506,7 +594,15 @@ fun PlanConfigurationForm(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Use Learning Profile", style = MaterialTheme.typography.bodyMedium, color = Glass.colors.textPrimary)
-                    Text(profileSummary, style = MaterialTheme.typography.bodySmall, color = Glass.colors.textSecondary)
+                    Text(
+                        text = if (uiState.useLearningProfile) {
+                            "$profileSummary (applied at generation)"
+                        } else {
+                            "Disabled · using your manual schedule preferences"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Glass.colors.textSecondary
+                    )
                 }
                 Switch(
                     checked = uiState.useLearningProfile,

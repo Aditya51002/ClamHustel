@@ -1,4 +1,5 @@
 const Task = require('./task.model');
+const StudySession = require('../schedules/studySession.model');
 const eventBus = require('../../events/bus');
 const eventTypes = require('../../events/types');
 
@@ -29,9 +30,19 @@ exports.update = async (id, userId, data) => {
 
   const updated = await Task.findOneAndUpdate({ _id: id, userId }, data, { new: true });
 
-  // Idempotent emission of TASK_COMPLETED
+  // Idempotent emission of TASK_COMPLETED; linked planned sessions own XP instead of generic task XP
   if (!wasDone && updated.status === 'done') {
-    eventBus.emit(eventTypes.TASK_COMPLETED, { userId, taskId: updated._id, subjectId: updated.subjectId });
+    const hasLinkedSession = await StudySession.exists({
+      userId,
+      taskId: updated._id,
+      status: { $ne: 'CANCELLED' }
+    });
+    eventBus.emit(eventTypes.TASK_COMPLETED, {
+      userId,
+      taskId: updated._id,
+      subjectId: updated.subjectId,
+      skipXp: Boolean(hasLinkedSession)
+    });
   }
 
   return updated;

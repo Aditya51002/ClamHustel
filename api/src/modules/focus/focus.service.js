@@ -30,7 +30,8 @@ exports.startSession = async (userId, data) => {
     startedAt: data.startedAt,
     themeId: data.themeId || 'default',
     subjectId: data.subjectId,
-    taskName: data.taskName
+    taskName: data.taskName,
+    ...(data.plannedSessionId ? { plannedSessionId: data.plannedSessionId } : {})
   });
 };
 
@@ -88,7 +89,8 @@ exports.endSession = async (id, userId, completed, actualMin) => {
       userId,
       sessionId: updated._id,
       focusMin: safeActualMin,
-      strict: updated.mode === 'strict'
+      strict: updated.mode === 'strict',
+      plannedSessionId: updated.plannedSessionId ? String(updated.plannedSessionId) : null
     });
   } else {
     eventBus.emit(eventTypes.FOCUS_BROKEN, {
@@ -112,13 +114,52 @@ exports.batchDistractions = async (sessionId, userId, attempts) => {
     return { recorded: 0, distractionCount: session.distractionCount || 0 };
   }
 
-  const docs = attempts.map(a => ({ ...a, userId, sessionId }));
-  await DistractionAttempt.insertMany(docs);
+  // Deduplicate within batch and against already-persisted eventIds for idempotent retries
+  const seenBatchIds = new Set();
+  const dedupedAttempts = [];
+  const batchEventIds = [];
+  for (const a of attempts) {
+    if (a.eventId) {
+      if (seenBatchIds.has(a.eventId)) continue;
+      seenBatchIds.add(a.eventId);
+      batchEventIds.push(a.eventId);
+    }
+    dedupedAttempts.push(a);
+  }
 
-  session.distractionCount = (session.distractionCount || 0) + attempts.length;
-  await session.save();
+  let existingEventIds = new Set();
+  if (batchEventIds.length > 0) {
+    const existingRows = await DistractionAttempt.find(
+      { userId, sessionId, eventId: { $in: batchEventIds } },
+      { eventId: 1 }
+    ).lean();
+    existingEventIds = new Set(existingRows.map(r => r.eventId).filter(Boolean));
+  }
 
-  return { recorded: attempts.length, distractionCount: session.distractionCount };
+  const newAttempts = dedupedAttempts.filter(a => !a.eventId || !existingEventIds.has(a.eventId));
+  if (newAttempts.length === 0) {
+    return { recorded: 0, distractionCount: session.distractionCount || 0 };
+  }
+
+  const docs = newAttempts.map(a => ({ ...a, userId, sessionId }));
+  let insertedCount = docs.length;
+  try {
+    const inserted = await DistractionAttempt.insertMany(docs, { ordered: false });
+    insertedCount = Array.isArray(inserted) ? inserted.length : docs.length;
+  } catch (err) {
+    if (err.code === 11000 || (Array.isArray(err.writeErrors) && err.writeErrors.every(e => e.code === 11000))) {
+      insertedCount = Array.isArray(err.insertedDocs) ? err.insertedDocs.length : 0;
+    } else {
+      throw err;
+    }
+  }
+
+  if (insertedCount > 0) {
+    session.distractionCount = (session.distractionCount || 0) + insertedCount;
+    await session.save();
+  }
+
+  return { recorded: insertedCount, distractionCount: session.distractionCount };
 };
 
 exports.getStats = async (userId, days) => {

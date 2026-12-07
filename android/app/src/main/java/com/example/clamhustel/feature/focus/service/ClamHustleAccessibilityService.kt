@@ -77,13 +77,41 @@ class ClamHustleAccessibilityService : AccessibilityService() {
         val state = focusSessionManager.getState()
 
         if (shouldRecordAttempt) {
+<<<<<<< HEAD
             val attempt = DistractionItemDto(packageName = pkg, appLabel = label, at = Instant.now().toString())
+=======
+            val eventId = java.util.UUID.randomUUID().toString()
+            val nowMs = System.currentTimeMillis()
+            val atIso = Instant.ofEpochMilli(nowMs).toString()
+            val attempt = DistractionItemDto(
+                eventId = eventId,
+                packageName = pkg,
+                appLabel = label,
+                at = atIso
+            )
+            val localKey = state.localSessionKey ?: state.sessionId ?: "local_${state.startedAt}"
+>>>>>>> d8deaea (ui refactor 9 added offline sync support)
             serviceScope.launch {
                 runCatching { activeFocusSessionStore.save(focusSessionManager.toPersistedSession()) }
+                runCatching {
+                    focusRepository.persistDistractionLocally(
+                        localSessionKey = localKey,
+                        remoteSessionId = state.sessionId,
+                        eventId = eventId,
+                        packageName = pkg,
+                        appLabel = label,
+                        atIso = atIso,
+                        occurredAtMs = nowMs
+                    )
+                }
                 val sessionId = state.sessionId
                 if (!sessionId.isNullOrBlank() && !sessionId.startsWith("local_")) {
                     runCatching {
                         focusRepository.submitDistractions(sessionId, listOf(attempt))
+<<<<<<< HEAD
+=======
+                        focusRepository.markDistractionsSynced(listOf(eventId))
+>>>>>>> d8deaea (ui refactor 9 added offline sync support)
                     }.onFailure { err ->
                         focusSessionManager.recordDistractionItem(attempt)
                         Log.w(TAG, "Failed to record distraction attempt", err)

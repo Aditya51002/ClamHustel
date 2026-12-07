@@ -39,6 +39,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 import java.util.Locale
 import javax.inject.Inject
@@ -71,6 +73,7 @@ class FocusForegroundService : Service() {
     private var lastUsageQueryWallMs: Long = 0L
     private var currentUsageForegroundPkg: String? = null
     private var usageRevokedNotified: Boolean = false
+    private val phaseMutex = Mutex()
 
     companion object {
         private const val TAG = "FocusForegroundService"
@@ -85,6 +88,8 @@ class FocusForegroundService : Service() {
         const val ACTION_END = "com.example.clamhustel.focus.END"
 
         const val EXTRA_SESSION_ID = "SESSION_ID"
+        const val EXTRA_LOCAL_SESSION_KEY = "LOCAL_SESSION_KEY"
+        const val EXTRA_PLANNED_SESSION_ID = "PLANNED_SESSION_ID"
         const val EXTRA_STARTED_AT = "STARTED_AT"
         const val EXTRA_PLANNED_MIN = "PLANNED_MIN"
         const val EXTRA_MODE = "MODE"
@@ -150,8 +155,12 @@ class FocusForegroundService : Service() {
 
             val current = focusSessionManager.getState()
             val requestedId = intent?.getStringExtra(EXTRA_SESSION_ID)
-            val alreadyRunningSameSession = current.state == FocusSessionState.RUNNING &&
-                (requestedId != null && requestedId == current.sessionId)
+            val requestedLocalKey = intent?.getStringExtra(EXTRA_LOCAL_SESSION_KEY)
+            val plannedSessionId = intent?.getStringExtra(EXTRA_PLANNED_SESSION_ID)
+            val alreadyRunningSameSession = current.state == FocusSessionState.RUNNING && (
+                (requestedLocalKey != null && requestedLocalKey == current.localSessionKey) ||
+                    (requestedId != null && requestedId == current.sessionId)
+                )
 
             if (!alreadyRunningSameSession) {
                 val startedAt = intent?.getLongExtra(EXTRA_STARTED_AT, System.currentTimeMillis())
@@ -173,6 +182,8 @@ class FocusForegroundService : Service() {
                         startedAt = startedAt,
                         plannedMin = plannedMin,
                         sessionId = requestedId,
+                        localSessionKey = requestedLocalKey ?: requestedId ?: "local_$startedAt",
+                        plannedSessionId = plannedSessionId,
                         focusKind = focusKind,
                         mode = mode,
                         taskName = taskName,
@@ -216,7 +227,7 @@ class FocusForegroundService : Service() {
 
                 if (state.state == FocusSessionState.COMPLETED) {
                     if (state.focusKind == "Pomodoro") {
-                        handlePhaseTransition()
+                        handlePhaseTransition(expectedPhase = state.pomodoroPhase)
                     } else {
                         completeAndStop(completed = true)
                         break
@@ -247,8 +258,14 @@ class FocusForegroundService : Service() {
         }
     }
 
-    private suspend fun handlePhaseTransition() {
+    private suspend fun handlePhaseTransition(expectedPhase: PomodoroPhase? = null) = phaseMutex.withLock {
         val current = focusSessionManager.getState()
+        if (current.state == FocusSessionState.IDLE || current.state == FocusSessionState.BROKEN) {
+            return@withLock
+        }
+        if (expectedPhase != null && expectedPhase != current.pomodoroPhase) {
+            return@withLock
+        }
         if (current.pomodoroPhase == PomodoroPhase.FOCUS) {
             // Finalize backend focus record ONLY for actual focus minutes (never breaks!)
             val focusMinutesSpent = ((current.phasePlannedSec - current.timeLeftSec) / 60).coerceAtLeast(1)
@@ -277,7 +294,8 @@ class FocusForegroundService : Service() {
                     plannedMin = current.plannedMin,
                     themeId = current.themeId,
                     subjectId = current.subjectId,
-                    taskName = current.taskName
+                    taskName = current.taskName,
+                    plannedSessionId = current.plannedSessionId
                 )
                 nextRemoteId = res._id
             }.onFailure { err ->
@@ -313,10 +331,25 @@ class FocusForegroundService : Service() {
         var response: FocusSessionResponse? = null
         var syncFailed = false
         val sessionId = state.sessionId
+<<<<<<< HEAD
         val distractions = focusSessionManager.consumeRecordedDistractions()
         if (!sessionId.isNullOrBlank() && !sessionId.startsWith("local_") && state.pomodoroPhase == PomodoroPhase.FOCUS) {
             if (distractions.isNotEmpty()) {
                 runCatching { focusRepository.submitDistractions(sessionId, distractions) }
+=======
+        val localKey = state.localSessionKey ?: sessionId ?: "local_${state.startedAt}"
+        val roomDistractions = runCatching { focusRepository.getUnsyncedDistractions(localKey) }.getOrDefault(emptyList())
+        val memoryDistractions = focusSessionManager.consumeRecordedDistractions()
+        val distractions = (roomDistractions + memoryDistractions)
+            .distinctBy { it.eventId ?: "${it.packageName}_${it.at}" }
+
+        if (!sessionId.isNullOrBlank() && !sessionId.startsWith("local_") && state.pomodoroPhase == PomodoroPhase.FOCUS) {
+            if (distractions.isNotEmpty()) {
+                runCatching {
+                    focusRepository.submitDistractions(sessionId, distractions)
+                    focusRepository.markDistractionsSynced(distractions.mapNotNull { it.eventId })
+                }
+>>>>>>> d8deaea (ui refactor 9 added offline sync support)
             }
             runCatching {
                 response = focusRepository.endSession(sessionId, completed, actualMin)
@@ -330,6 +363,10 @@ class FocusForegroundService : Service() {
                         themeId = state.themeId,
                         subjectId = state.subjectId,
                         taskName = state.taskName.takeIf { it.isNotBlank() },
+<<<<<<< HEAD
+=======
+                        plannedSessionId = state.plannedSessionId,
+>>>>>>> d8deaea (ui refactor 9 added offline sync support)
                         completed = completed,
                         actualMin = actualMin,
                         distractions = distractions
@@ -347,11 +384,21 @@ class FocusForegroundService : Service() {
                     themeId = state.themeId,
                     subjectId = state.subjectId,
                     taskName = state.taskName.takeIf { it.isNotBlank() },
+<<<<<<< HEAD
+=======
+                    plannedSessionId = state.plannedSessionId,
+>>>>>>> d8deaea (ui refactor 9 added offline sync support)
                     completed = completed,
                     actualMin = actualMin,
                     distractions = distractions
                 )
             )
+<<<<<<< HEAD
+=======
+            runCatching {
+                focusRepository.markDistractionsSynced(distractions.mapNotNull { it.eventId })
+            }
+>>>>>>> d8deaea (ui refactor 9 added offline sync support)
         }
 
         val finalResult = response ?: FocusSessionResponse(
@@ -417,13 +464,41 @@ class FocusForegroundService : Service() {
                 val label = focusSessionManager.resolveAppLabel(foregroundPkg)
                 val state = focusSessionManager.getState()
                 if (shouldRecordAttempt) {
+<<<<<<< HEAD
                     val attempt = DistractionItemDto(foregroundPkg, label, Instant.now().toString())
+=======
+                    val eventId = java.util.UUID.randomUUID().toString()
+                    val nowMs = System.currentTimeMillis()
+                    val atIso = Instant.ofEpochMilli(nowMs).toString()
+                    val attempt = DistractionItemDto(
+                        eventId = eventId,
+                        packageName = foregroundPkg,
+                        appLabel = label,
+                        at = atIso
+                    )
+                    val localKey = state.localSessionKey ?: state.sessionId ?: "local_${state.startedAt}"
+>>>>>>> d8deaea (ui refactor 9 added offline sync support)
                     serviceScope.launch {
                         runCatching { activeFocusSessionStore.save(focusSessionManager.toPersistedSession()) }
+                        runCatching {
+                            focusRepository.persistDistractionLocally(
+                                localSessionKey = localKey,
+                                remoteSessionId = state.sessionId,
+                                eventId = eventId,
+                                packageName = foregroundPkg,
+                                appLabel = label,
+                                atIso = atIso,
+                                occurredAtMs = nowMs
+                            )
+                        }
                         val sessionId = state.sessionId
                         if (!sessionId.isNullOrBlank() && !sessionId.startsWith("local_")) {
                             runCatching {
                                 focusRepository.submitDistractions(sessionId, listOf(attempt))
+<<<<<<< HEAD
+=======
+                                focusRepository.markDistractionsSynced(listOf(eventId))
+>>>>>>> d8deaea (ui refactor 9 added offline sync support)
                             }.onFailure { err ->
                                 focusSessionManager.recordDistractionItem(attempt)
                                 Log.w(TAG, "Failed to log UsageStats distraction attempt", err)

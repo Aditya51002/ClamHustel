@@ -24,6 +24,8 @@ enum class FocusSessionState {
 
 data class FocusSessionSessionState(
     val sessionId: String? = null,
+    val localSessionKey: String? = null,
+    val plannedSessionId: String? = null,
     val state: FocusSessionState = FocusSessionState.IDLE,
     val focusKind: String = "Pomodoro",
     val mode: String = "normal",
@@ -91,11 +93,13 @@ class FocusSessionManager @Inject constructor(
     fun isSessionActive(): Boolean = _stateFlow.value.state == FocusSessionState.RUNNING
 
     /**
-     * App blocking only activates during Deep Focus RUNNING sessions (or non-break active focus).
+     * App blocking only activates during Deep Focus RUNNING sessions during FOCUS phase.
      */
     fun isBlockingActive(): Boolean {
         val s = _stateFlow.value
-        return s.state == FocusSessionState.RUNNING && s.pomodoroPhase == PomodoroPhase.FOCUS
+        return s.state == FocusSessionState.RUNNING &&
+            s.focusKind == "Deep Focus" &&
+            s.pomodoroPhase == PomodoroPhase.FOCUS
     }
 
     fun updateBlockedAppsCache(apps: Set<String>) {
@@ -106,6 +110,8 @@ class FocusSessionManager @Inject constructor(
         startedAt: Long = System.currentTimeMillis(),
         plannedMin: Int = _stateFlow.value.plannedMin,
         sessionId: String? = null,
+        localSessionKey: String? = sessionId ?: "local_$startedAt",
+        plannedSessionId: String? = null,
         focusKind: String = _stateFlow.value.focusKind,
         mode: String = _stateFlow.value.mode,
         taskName: String = _stateFlow.value.taskName,
@@ -124,6 +130,8 @@ class FocusSessionManager @Inject constructor(
 
         _stateFlow.value = FocusSessionSessionState(
             sessionId = sessionId,
+            localSessionKey = localSessionKey,
+            plannedSessionId = plannedSessionId,
             state = FocusSessionState.RUNNING,
             focusKind = focusKind,
             mode = mode,
@@ -150,6 +158,8 @@ class FocusSessionManager @Inject constructor(
     fun restoreFromPersisted(persisted: PersistedFocusSession, config: PomodoroConfig = _stateFlow.value.pomodoroConfig) {
         _stateFlow.value = FocusSessionSessionState(
             sessionId = persisted.sessionId,
+            localSessionKey = persisted.localSessionKey ?: persisted.sessionId,
+            plannedSessionId = persisted.plannedSessionId,
             state = persisted.state,
             focusKind = persisted.focusKind,
             mode = persisted.mode,
@@ -177,6 +187,8 @@ class FocusSessionManager @Inject constructor(
         val s = _stateFlow.value
         return PersistedFocusSession(
             sessionId = s.sessionId,
+            localSessionKey = s.localSessionKey,
+            plannedSessionId = s.plannedSessionId,
             state = s.state,
             focusKind = s.focusKind,
             mode = s.mode,
@@ -353,6 +365,8 @@ class FocusSessionManager @Inject constructor(
         _stateFlow.update {
             it.copy(
                 sessionId = null,
+                localSessionKey = null,
+                plannedSessionId = null,
                 state = FocusSessionState.IDLE,
                 requiresCooldown = false,
                 pausedAtElapsedMs = null,

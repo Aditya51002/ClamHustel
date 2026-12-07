@@ -247,7 +247,11 @@ fun PlanPreviewScreen(
                                     viewModel.generatePlan()
                                     showConfigForm = false
                                 },
-                                onClearForm = viewModel::clearForm
+                                onClearForm = viewModel::clearForm,
+                                onSelectAllTasks = viewModel::selectAllTasks,
+                                onDeselectAllTasks = viewModel::deselectAllTasks,
+                                onTaskSearchQueryChange = viewModel::setTaskSearchQuery,
+                                onToggleShowAllTasks = viewModel::toggleShowAllTasks
                             )
                         }
                     } else {

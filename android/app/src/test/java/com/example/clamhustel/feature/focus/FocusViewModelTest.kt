@@ -56,17 +56,7 @@ class FocusViewModelTest {
         every { focusRepository.pomodoroFocusMinFlow } returns flowOf(25)
         every { focusRepository.pomodoroConfigFlow } returns flowOf(com.example.clamhustel.feature.focus.domain.PomodoroConfig())
         coEvery { focusRepository.getStats(any()) } returns FocusStatsDto(0, 0, 0)
-        coEvery { focusRepository.startSession(any(), any(), any(), any(), any()) } returns FocusSessionResponse(
-            _id = "sess_1",
-            userId = "u1",
-            mode = "normal",
-            plannedMin = 25,
-            startedAt = "2026-12-07T00:00:00Z",
-            completed = false,
-            actualMin = 0,
-            distractionCount = 0
-        )
-        coEvery { focusRepository.startSession(any(), any(), any()) } returns FocusSessionResponse(
+        coEvery { focusRepository.startSession(any(), any(), any(), any(), any(), any(), any()) } returns FocusSessionResponse(
             _id = "sess_1",
             userId = "u1",
             mode = "normal",
@@ -196,7 +186,7 @@ class FocusViewModelTest {
     }
 
     @Test
-    fun `skipPomodoroPhase advances from focus to short break and back to focus`() = runTest {
+    fun `skipPomodoroPhase delegates phase transition solely to foreground service without double advancing`() = runTest {
         viewModel.startSession(context)
         advanceUntilIdle()
 
@@ -204,10 +194,91 @@ class FocusViewModelTest {
 
         viewModel.skipPomodoroPhase(context)
         advanceUntilIdle()
-        assertEquals(com.example.clamhustel.feature.focus.domain.PomodoroPhase.SHORT_BREAK, viewModel.uiState.value.pomodoroPhase)
 
-        viewModel.skipPomodoroPhase(context)
-        advanceUntilIdle()
+        // Service owns advancePomodoroPhase(), so ViewModel leaves phase unchanged until service transitions it once
         assertEquals(com.example.clamhustel.feature.focus.domain.PomodoroPhase.FOCUS, viewModel.uiState.value.pomodoroPhase)
+        io.mockk.verify(exactly = 1) { context.startService(any()) }
+        io.mockk.verify(exactly = 1) { anyConstructed<Intent>().setAction(com.example.clamhustel.feature.focus.service.FocusForegroundService.ACTION_SKIP_PHASE) }
+    }
+
+    @Test
+    fun `local-first startup starts timer and foreground service even when network sync fails`() = runTest {
+        coEvery {
+            focusRepository.startSession(any(), any(), any(), any(), any(), any(), any())
+        } throws java.io.IOException("No connection")
+
+        viewModel.startSessionForPlannedStudy(
+            context = context,
+            plannedSessionId = "plan_sess_1",
+            subjectId = "sub_1",
+            taskName = "Calculus Review",
+            durationMin = 60
+        )
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.isRunning)
+        assertTrue(viewModel.uiState.value.isOfflineSession)
+        assertEquals("plan_sess_1", viewModel.uiState.value.linkedPlannedSessionId)
+        io.mockk.verify(exactly = 1) { context.startForegroundService(any()) }
+    }
+
+    @Test
+    fun `recoverPersistedSession restarts foreground service for RESUMED_RUNNING but stays paused for RESTORED_PAUSED`() = runTest {
+        val store = mockk<com.example.clamhustel.feature.focus.data.ActiveFocusSessionStore>(relaxed = true)
+        val persistedRunning = com.example.clamhustel.feature.focus.data.PersistedFocusSession(
+            sessionId = "sess_run",
+            state = com.example.clamhustel.feature.focus.domain.FocusSessionState.RUNNING,
+            focusKind = "Deep Focus",
+            plannedMin = 25,
+            phasePlannedSec = 1500,
+            timeLeftSec = 1200,
+            startedElapsedMs = 10_000L,
+            startedWallMs = 1_700_000_000_000L
+        )
+        coEvery { store.load() } returns persistedRunning
+
+        mockkObject(com.example.clamhustel.feature.focus.data.FocusRecoveryEvaluator)
+        every {
+            com.example.clamhustel.feature.focus.data.FocusRecoveryEvaluator.evaluate(any(), any(), any(), any())
+        } returns com.example.clamhustel.feature.focus.data.RecoveredSessionResult(
+            outcome = com.example.clamhustel.feature.focus.data.RecoveryOutcome.RESUMED_RUNNING,
+            session = persistedRunning
+        )
+
+        val recoveryVm = FocusViewModel(
+            focusRepository = focusRepository,
+            focusSessionManager = FocusSessionManager("normal", 25),
+            activeFocusSessionStore = store,
+            appContext = context
+        )
+        advanceUntilIdle()
+
+        assertTrue(recoveryVm.uiState.value.isRunning)
+        assertFalse(recoveryVm.uiState.value.isPaused)
+        io.mockk.verify(atLeast = 1) { context.startForegroundService(any()) }
+
+        // Now verify RESTORED_PAUSED does NOT start foreground service
+        val contextPaused = mockk<Context>(relaxed = true)
+        val pausedSession = persistedRunning.copy(
+            state = com.example.clamhustel.feature.focus.domain.FocusSessionState.PAUSED,
+            pausedAtElapsedMs = 50_000L
+        )
+        every {
+            com.example.clamhustel.feature.focus.data.FocusRecoveryEvaluator.evaluate(any(), any(), any(), any())
+        } returns com.example.clamhustel.feature.focus.data.RecoveredSessionResult(
+            outcome = com.example.clamhustel.feature.focus.data.RecoveryOutcome.RESTORED_PAUSED,
+            session = pausedSession
+        )
+        val pausedVm = FocusViewModel(
+            focusRepository = focusRepository,
+            focusSessionManager = FocusSessionManager("normal", 25),
+            activeFocusSessionStore = store,
+            appContext = contextPaused
+        )
+        advanceUntilIdle()
+
+        assertTrue(pausedVm.uiState.value.isPaused)
+        io.mockk.verify(exactly = 0) { contextPaused.startForegroundService(any()) }
+        unmockkObject(com.example.clamhustel.feature.focus.data.FocusRecoveryEvaluator)
     }
 }

@@ -7,7 +7,12 @@ const {
   acceptScheduleSchema,
   planIdParamSchema,
   updateDraftPlanSchema,
-  acceptPlanSchema
+  acceptPlanSchema,
+  sessionIdParamSchema,
+  startSessionSchema,
+  completeSessionSchema,
+  rescheduleSessionSchema,
+  accountabilitySummarySchema
 } = require('./schedule.schema');
 const auth = require('../../middleware/auth');
 const validate = require('../../middleware/validate');
@@ -19,6 +24,8 @@ router.route('/')
   .post(validate(createSessionSchema), asyncHandler(controller.create))
   .get(asyncHandler(controller.getByDateRange));
 
+router.get('/accountability/today', validate(accountabilitySummarySchema), asyncHandler(controller.getAccountabilitySummary));
+
 router.post('/generate', validate(generateScheduleSchema), asyncHandler(controller.generate));
 router.post('/accept', validate(acceptScheduleSchema), asyncHandler(controller.accept));
 
@@ -28,8 +35,15 @@ router.patch('/plans/:planId', validate(updateDraftPlanSchema), asyncHandler(con
 router.post('/plans/:planId/accept', validate(acceptPlanSchema), asyncHandler(controller.acceptPlan));
 router.post('/plans/:planId/reject', validate(planIdParamSchema), asyncHandler(controller.rejectPlan));
 
+router.post('/:id/start', validate(startSessionSchema), asyncHandler(controller.startSession));
+router.post('/:id/complete', validate(completeSessionSchema), asyncHandler(controller.completeSession));
+router.post('/:id/miss', validate(sessionIdParamSchema), asyncHandler(controller.missSession));
+router.post('/:id/cancel', validate(sessionIdParamSchema), asyncHandler(controller.cancelSession));
+router.post('/:id/reschedule', validate(rescheduleSessionSchema), asyncHandler(controller.rescheduleSession));
+router.get('/:id/reward', validate(sessionIdParamSchema), asyncHandler(controller.getSessionReward));
+
 router.route('/:id')
-  .patch(asyncHandler(controller.update))
-  .delete(asyncHandler(controller.remove));
+  .patch(validate(sessionIdParamSchema), asyncHandler(controller.update))
+  .delete(validate(sessionIdParamSchema), asyncHandler(controller.remove));
 
 module.exports = router;

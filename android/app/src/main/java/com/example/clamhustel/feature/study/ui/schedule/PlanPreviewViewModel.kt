@@ -19,6 +19,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -60,10 +61,14 @@ data class PlanPreviewUiState(
     val requirements: String = "",
     val includeExistingTasks: Boolean = true,
     val selectedTaskIds: Set<String> = emptySet(),
+    val hasUserModifiedTaskSelection: Boolean = false,
+    val taskSearchQuery: String = "",
+    val showAllTasks: Boolean = false,
     val dayAvailability: List<DayAvailabilityUi> = defaultDayAvailability(),
     val maxDailyMinutes: Int = 180,
     val preferredStudyPeriod: String = "flexible",
     val breakMinutes: Int = 10,
+    val manualSessionMinutes: Int = 50,
     val useLearningProfile: Boolean = true,
     val includeMoodContext: Boolean = false,
     val learningProfile: LearningProfileDto? = null,
@@ -98,13 +103,11 @@ class PlanPreviewViewModel @Inject constructor(
         viewModelScope.launch {
             studyRepository.subjects.collect { subjects ->
                 _uiState.update { state ->
-                    val syncedIds = subjects.mapNotNull { it.remoteId }
-                    val newSelection = if (state.selectedSubjectIds.isEmpty() && syncedIds.isNotEmpty()) {
-                        syncedIds.toSet()
+                    val availableKeys = subjects.map { it.remoteId ?: it.localId.toString() }.toSet()
+                    val newSelection = if (state.selectedSubjectIds.isEmpty() && availableKeys.isNotEmpty()) {
+                        availableKeys
                     } else {
-                        state.selectedSubjectIds.filter { id ->
-                            subjects.any { (it.remoteId ?: it.localId.toString()) == id }
-                        }.toSet()
+                        state.selectedSubjectIds.intersect(availableKeys)
                     }
                     val examDefaults = state.subjectExamOverrides.toMutableMap()
                     subjects.forEach { subject ->
@@ -128,11 +131,11 @@ class PlanPreviewViewModel @Inject constructor(
             studyRepository.tasks.collect { tasks ->
                 val open = tasks.filter { it.status != "done" }
                 _uiState.update { state ->
-                    val openRemoteIds = open.mapNotNull { it.remoteId }.toSet()
-                    val selectedTasks = if (state.selectedTaskIds.isEmpty() && state.includeExistingTasks) {
-                        openRemoteIds
-                    } else {
-                        state.selectedTaskIds.intersect(openRemoteIds)
+                    val openKeys = open.map { it.remoteId ?: it.localId.toString() }.toSet()
+                    val selectedTasks = when {
+                        !state.includeExistingTasks -> emptySet()
+                        !state.hasUserModifiedTaskSelection && state.selectedTaskIds.isEmpty() -> openKeys
+                        else -> state.selectedTaskIds.intersect(openKeys)
                     }
                     state.copy(openTasks = open, selectedTaskIds = selectedTasks)
                 }
@@ -152,22 +155,21 @@ class PlanPreviewViewModel @Inject constructor(
     private fun loadInitialContext() {
         viewModelScope.launch {
             runCatching { studyRepository.syncWithServer() }
-            if (wellnessRepository != null) {
-                when (val profileRes = wellnessRepository.getLearningProfile()) {
-                    is Result.Success -> {
-                        val profile = profileRes.data
-                        _uiState.update { state ->
-                            state.copy(
-                                learningProfile = profile,
-                                preferredStudyPeriod = profile.peakFocusPeriod ?: state.preferredStudyPeriod,
-                                breakMinutes = profile.preferredBreakMin ?: state.breakMinutes
-                            )
-                        }
-                    }
-                    is Result.Error -> Unit
-                }
-            }
+            refreshLearningProfile()
             loadPlanHistory()
+        }
+    }
+
+    fun refreshLearningProfile() {
+        val repo = wellnessRepository ?: return
+        viewModelScope.launch {
+            when (val profileRes = repo.getLearningProfile()) {
+                is Result.Success -> {
+                    // Only store learning profile defaults; never overwrite user-selected manual preferences
+                    _uiState.update { it.copy(learningProfile = profileRes.data) }
+                }
+                is Result.Error -> Unit
+            }
         }
     }
 
@@ -224,8 +226,12 @@ class PlanPreviewViewModel @Inject constructor(
 
     fun setIncludeExistingTasks(include: Boolean) {
         _uiState.update { state ->
-            val openIds = if (include) state.openTasks.mapNotNull { it.remoteId }.toSet() else emptySet()
-            state.copy(includeExistingTasks = include, selectedTaskIds = openIds)
+            val openIds = if (include) state.openTasks.map { it.remoteId ?: it.localId.toString() }.toSet() else emptySet()
+            state.copy(
+                includeExistingTasks = include,
+                selectedTaskIds = openIds,
+                hasUserModifiedTaskSelection = true
+            )
         }
     }
 
@@ -236,8 +242,36 @@ class PlanPreviewViewModel @Inject constructor(
             } else {
                 state.selectedTaskIds + taskKey
             }
-            state.copy(selectedTaskIds = updated)
+            state.copy(selectedTaskIds = updated, hasUserModifiedTaskSelection = true)
         }
+    }
+
+    fun selectAllTasks() {
+        _uiState.update { state ->
+            val allKeys = state.openTasks.map { it.remoteId ?: it.localId.toString() }.toSet()
+            state.copy(
+                includeExistingTasks = true,
+                selectedTaskIds = allKeys,
+                hasUserModifiedTaskSelection = true
+            )
+        }
+    }
+
+    fun deselectAllTasks() {
+        _uiState.update { state ->
+            state.copy(
+                selectedTaskIds = emptySet(),
+                hasUserModifiedTaskSelection = true
+            )
+        }
+    }
+
+    fun setTaskSearchQuery(query: String) {
+        _uiState.update { it.copy(taskSearchQuery = query) }
+    }
+
+    fun toggleShowAllTasks() {
+        _uiState.update { it.copy(showAllTasks = !it.showAllTasks) }
     }
 
     fun setDayEnabled(day: Int, enabled: Boolean) {
@@ -269,12 +303,39 @@ class PlanPreviewViewModel @Inject constructor(
     }
 
     fun setBreakMinutes(minutes: Int) {
-        _uiState.update { it.copy(breakMinutes = minutes.coerceIn(0, 45)) }
+        _uiState.update { state ->
+            val updatedState = state.copy(breakMinutes = minutes.coerceIn(0, 45))
+            updatedState.copy(validationResult = revalidateSessions(updatedState, updatedState.sessions))
+        }
     }
 
     fun setUseLearningProfile(enabled: Boolean) {
-        _uiState.update { it.copy(useLearningProfile = enabled) }
+        _uiState.update { state ->
+            val updatedState = state.copy(useLearningProfile = enabled)
+            updatedState.copy(validationResult = revalidateSessions(updatedState, updatedState.sessions))
+        }
     }
+
+    fun effectiveStudyPeriod(state: PlanPreviewUiState = _uiState.value): String =
+        if (state.useLearningProfile) {
+            state.learningProfile?.peakFocusPeriod ?: state.preferredStudyPeriod
+        } else {
+            state.preferredStudyPeriod
+        }
+
+    fun effectiveBreakMinutes(state: PlanPreviewUiState = _uiState.value): Int =
+        if (state.useLearningProfile) {
+            state.learningProfile?.preferredBreakMin ?: state.breakMinutes
+        } else {
+            state.breakMinutes
+        }
+
+    fun effectiveSessionMinutes(state: PlanPreviewUiState = _uiState.value): Int =
+        if (state.useLearningProfile) {
+            state.learningProfile?.preferredSessionMin ?: state.manualSessionMinutes
+        } else {
+            state.manualSessionMinutes
+        }
 
     fun setIncludeMoodContext(enabled: Boolean) {
         _uiState.update { it.copy(includeMoodContext = enabled) }
@@ -337,62 +398,118 @@ class PlanPreviewViewModel @Inject constructor(
             return
         }
 
-        val syncedSubjectIds = state.selectedSubjectIds.filter { id ->
-            state.subjects.any { it.remoteId == id }
-        }
-        if (state.subjects.isNotEmpty() && syncedSubjectIds.isEmpty()) {
-            _uiState.update {
-                it.copy(errorMessage = "Your selected subjects are still syncing. Wait a moment or add an online subject.")
-            }
-            return
-        }
-
         val formatter = DateTimeFormatter.ISO_LOCAL_DATE
-        val examDateMap = state.subjectExamOverrides
-            .filterKeys { it in syncedSubjectIds }
-            .mapValues { (_, d) -> d.format(formatter) }
-
-        val invalidExamSubjects = examDateMap.filterValues { it < state.startDate.format(formatter) }
-        if (invalidExamSubjects.isNotEmpty()) {
-            _uiState.update {
-                it.copy(errorMessage = "A selected subject has an exam date earlier than your planning start date.")
-            }
-            return
-        }
-
-        val syncedTaskIds = if (state.includeExistingTasks) {
-            state.selectedTaskIds.filter { id -> state.openTasks.any { it.remoteId == id } }
-        } else {
-            emptyList()
-        }
-
-        val request = GenerateScheduleRequest(
-            horizonDays = state.horizonDays,
-            availability = enabledWindows,
-            startDate = state.startDate.format(formatter),
-            targetExamDate = state.targetExamDate?.format(formatter),
-            subjectIds = syncedSubjectIds.takeIf { it.isNotEmpty() },
-            subjectExamDates = examDateMap.takeIf { it.isNotEmpty() },
-            subjectPriorities = state.subjectPriorities
-                .filterKeys { it in syncedSubjectIds }
-                .takeIf { it.isNotEmpty() },
-            taskIds = syncedTaskIds.takeIf { it.isNotEmpty() },
-            maxDailyMinutes = state.maxDailyMinutes,
-            preferredStudyPeriod = state.preferredStudyPeriod,
-            breakMinutes = state.breakMinutes,
-            preferredSessionMinutes = if (state.useLearningProfile) state.learningProfile?.preferredSessionMin else null,
-            requirements = state.requirements.trim().takeIf { it.isNotEmpty() },
-            includeExistingTasks = state.includeExistingTasks,
-            useLearningProfile = state.useLearningProfile,
-            includeMoodContext = state.includeMoodContext,
-            parentPlanId = parentPlanId
-        )
 
         viewModelScope.launch {
             _uiState.update {
                 it.copy(isLoading = true, isAccepted = false, isRejected = false, errorMessage = null)
             }
             try {
+                // Ensure any local-only subjects or selected tasks sync first so they are never silently dropped
+                val hasUnsyncedSelection = state.selectedSubjectIds.any { key ->
+                    state.subjects.find { (it.remoteId ?: it.localId.toString()) == key }?.remoteId == null
+                } || (state.includeExistingTasks && state.selectedTaskIds.any { key ->
+                    state.openTasks.find { (it.remoteId ?: it.localId.toString()) == key }?.remoteId == null
+                })
+
+                if (hasUnsyncedSelection) {
+                    runCatching { studyRepository.syncUnsyncedPlannerInputs() }
+                }
+
+                val latestSubjects = runCatching { studyRepository.subjects.first() }.getOrDefault(state.subjects)
+                val latestOpenTasks = runCatching { studyRepository.tasks.first().filter { it.status != "done" } }
+                    .getOrDefault(state.openTasks)
+
+                val syncedSubjectIds = state.selectedSubjectIds.mapNotNull { selectedKey ->
+                    latestSubjects.find {
+                        it.remoteId == selectedKey || it.localId.toString() == selectedKey
+                    }?.remoteId
+                }.distinct()
+
+                if (state.subjects.isNotEmpty() && syncedSubjectIds.isEmpty()) {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = "Selected subjects are local-only right now. Connect to sync them before generating an AI plan."
+                        )
+                    }
+                    return@launch
+                }
+
+                val examDateMap = state.subjectExamOverrides
+                    .mapNotNull { (key, d) ->
+                        val remoteKey = latestSubjects.find {
+                            it.remoteId == key || it.localId.toString() == key
+                        }?.remoteId ?: key
+                        if (remoteKey in syncedSubjectIds) remoteKey to d.format(formatter) else null
+                    }
+                    .toMap()
+
+                val invalidExamSubjects = examDateMap.filterValues { it < state.startDate.format(formatter) }
+                if (invalidExamSubjects.isNotEmpty()) {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = "A selected subject has an exam date earlier than your planning start date."
+                        )
+                    }
+                    return@launch
+                }
+
+                val matchedTasks = if (state.includeExistingTasks) {
+                    state.selectedTaskIds.mapNotNull { key ->
+                        latestOpenTasks.find { it.remoteId == key || it.localId.toString() == key }
+                    }
+                } else {
+                    emptyList()
+                }
+                val stillUnsyncedTasks = matchedTasks.filter { it.remoteId == null }
+                if (stillUnsyncedTasks.isNotEmpty()) {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = "Some selected tasks are not synced yet (${stillUnsyncedTasks.size} local). Sync online or deselect them before planning."
+                        )
+                    }
+                    return@launch
+                }
+
+                val syncedTaskIds = matchedTasks.mapNotNull { it.remoteId }.distinct()
+                val selectionMode = when {
+                    !state.includeExistingTasks -> "NONE"
+                    syncedTaskIds.isEmpty() -> "NONE"
+                    else -> "SELECTED"
+                }
+
+                val request = GenerateScheduleRequest(
+                    horizonDays = state.horizonDays,
+                    availability = enabledWindows,
+                    startDate = state.startDate.format(formatter),
+                    targetExamDate = state.targetExamDate?.format(formatter),
+                    subjectIds = syncedSubjectIds.takeIf { it.isNotEmpty() },
+                    subjectExamDates = examDateMap.takeIf { it.isNotEmpty() },
+                    subjectPriorities = state.subjectPriorities
+                        .mapNotNull { (key, prio) ->
+                            val remoteKey = latestSubjects.find {
+                                it.remoteId == key || it.localId.toString() == key
+                            }?.remoteId ?: key
+                            if (remoteKey in syncedSubjectIds) remoteKey to prio else null
+                        }
+                        .toMap()
+                        .takeIf { it.isNotEmpty() },
+                    taskIds = syncedTaskIds,
+                    taskSelectionMode = selectionMode,
+                    maxDailyMinutes = state.maxDailyMinutes,
+                    preferredStudyPeriod = effectiveStudyPeriod(state),
+                    breakMinutes = effectiveBreakMinutes(state),
+                    preferredSessionMinutes = effectiveSessionMinutes(state),
+                    requirements = state.requirements.trim().takeIf { it.isNotEmpty() },
+                    includeExistingTasks = state.includeExistingTasks,
+                    useLearningProfile = state.useLearningProfile,
+                    includeMoodContext = state.includeMoodContext,
+                    parentPlanId = parentPlanId
+                )
+
                 val draft = studyRepository.generateAiPlanDraft(request)
                 _uiState.update { current ->
                     val validation = revalidateSessions(current, draft.proposedSessions)
@@ -581,6 +698,7 @@ class PlanPreviewViewModel @Inject constructor(
             horizonDays = state.horizonDays,
             availability = enabledWindows,
             maxDailyMinutes = state.maxDailyMinutes,
+            breakMinutes = effectiveBreakMinutes(state),
             targetExamDate = state.targetExamDate,
             subjectExamDates = state.subjectExamOverrides,
             validSubjectIds = validSubjectIds,

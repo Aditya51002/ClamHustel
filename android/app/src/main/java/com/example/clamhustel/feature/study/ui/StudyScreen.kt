@@ -9,12 +9,14 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import com.example.clamhustel.core.designsystem.glass.LocalTopBarClearance
 import com.example.clamhustel.ui.theme.GlassSpacing
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.clamhustel.R
+import com.example.clamhustel.feature.study.data.local.StudySessionEntity
 import com.example.clamhustel.feature.study.ui.quizzes.QuizPlayerScreen
 import com.example.clamhustel.feature.study.ui.quizzes.QuizResultScreen
 import com.example.clamhustel.feature.study.ui.quizzes.QuizzesScreen
@@ -29,6 +31,8 @@ import com.example.clamhustel.ui.theme.Glass
 fun StudyScreen(
     snackbarHostState: SnackbarHostState,
     requestedRoute: Pair<String, Int>? = null,
+    requestedSessionAction: Triple<String, String, Int>? = null,
+    onStartFocusForSession: (StudySessionEntity, String?) -> Unit = { _, _ -> },
     onNestedRouteChanged: (String?) -> Unit = {}
 ) {
     val studyNavController = rememberNavController()
@@ -90,6 +94,7 @@ fun StudyScreen(
             if (useScrollableTabs) {
                 PrimaryScrollableTabRow(
                     selectedTabIndex = selectedTab,
+                    modifier = Modifier.padding(top = LocalTopBarClearance.current),
                     containerColor = Color.Transparent,
                     contentColor = Glass.colors.textPrimary,
                     edgePadding = GlassSpacing.ScreenHorizontal,
@@ -99,6 +104,7 @@ fun StudyScreen(
             } else {
                 PrimaryTabRow(
                     selectedTabIndex = selectedTab,
+                    modifier = Modifier.padding(top = LocalTopBarClearance.current),
                     containerColor = Color.Transparent,
                     contentColor = Glass.colors.textPrimary,
                     divider = { HorizontalDivider(color = Glass.colors.borderSubtle) },
@@ -115,7 +121,9 @@ fun StudyScreen(
             composable("plan") {
                 PlanScreen(
                     onNavigateToAvailability = { studyNavController.navigate("ai_preview") },
-                    snackbarHostState = snackbarHostState
+                    snackbarHostState = snackbarHostState,
+                    requestedSessionAction = requestedSessionAction,
+                    onStartFocusForSession = onStartFocusForSession
                 )
             }
             composable("tasks") { TasksScreen(snackbarHostState = snackbarHostState) }

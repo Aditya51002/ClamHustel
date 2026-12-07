@@ -1,23 +1,309 @@
 {
   "xpRules": {
-    "TASK_COMPLETED": { "base": 50, "priorityMultiplier": { "low": 1, "med": 1.5, "high": 2 } },
-    "POMODORO_COMPLETED": { "perMinute": 2 },
-    "QUIZ_SUBMITTED": { "perCorrect": 10, "perfectBonus": 25 },
-    "FOCUS_COMPLETED": { "perMinute": 2, "strictMultiplier": 1.5 },
-    "FOCUS_BROKEN": { "penalty": 10 },
-    "DAILY_GOAL_MET": { "base": 100 },
-    "MOOD_LOGGED": { "base": 10, "dailyCap": 30 }
+    "TASK_COMPLETED": {
+      "base": 50,
+      "priorityMultiplier": {
+        "low": 1,
+        "med": 1.5,
+        "high": 2
+      },
+      "category": "academic"
+    },
+    "STUDY_SESSION_COMPLETED": {
+      "base": 20,
+      "intervals": 4,
+      "category": "academic"
+    },
+    "POMODORO_COMPLETED": {
+      "perMinute": 2,
+      "category": "academic"
+    },
+    "QUIZ_SUBMITTED": {
+      "perCorrect": 10,
+      "perfectBonus": 25,
+      "category": "academic"
+    },
+    "FOCUS_COMPLETED": {
+      "perMinute": 2,
+      "strictMultiplier": 1.5,
+      "category": "academic"
+    },
+    "FOCUS_BROKEN": {
+      "penalty": 10,
+      "category": "academic"
+    },
+    "DAILY_GOAL_MET": {
+      "base": 100,
+      "category": "academic"
+    },
+    "MOOD_LOGGED": {
+      "base": 10,
+      "dailyCap": 30,
+      "category": "wellbeing"
+    },
+    "JOURNAL_WRITTEN": {
+      "base": 15,
+      "dailyCap": 30,
+      "category": "wellbeing"
+    },
+    "BREATHING_COMPLETED": {
+      "base": 10,
+      "dailyCap": 30,
+      "category": "wellbeing"
+    },
+    "GROUNDING_COMPLETED": {
+      "base": 10,
+      "dailyCap": 30,
+      "category": "wellbeing"
+    },
+    "ASSESSMENT_COMPLETED": {
+      "base": 15,
+      "dailyCap": 15,
+      "category": "wellbeing"
+    }
   },
   "levelCurve": {
     "base": 100,
     "exponent": 1.5
   },
   "streaks": [
-    { "key": "study", "trigger": "DAILY_GOAL_MET" },
-    { "key": "focus", "trigger": "FOCUS_COMPLETED", "requireStrict": true }
+    {
+      "key": "study",
+      "trigger": "DAILY_GOAL_MET",
+      "triggers": ["DAILY_GOAL_MET", "STUDY_SESSION_COMPLETED"],
+      "category": "academic"
+    },
+    {
+      "key": "focus",
+      "trigger": "FOCUS_COMPLETED",
+      "requireStrict": true,
+      "category": "academic"
+    }
   ],
   "challenges": [
-    { "id": "study_3_days", "title": "Study 3 Days in a Week", "eventType": "DAILY_GOAL_MET", "target": 3, "window": "weekly", "xpReward": 200 },
-    { "id": "complete_5_tasks", "title": "Complete 5 Tasks", "eventType": "TASK_COMPLETED", "target": 5, "window": "weekly", "xpReward": 150 }
+    {
+      "id": "daily_complete_task",
+      "title": "Complete a Task Today",
+      "description": "Finish 1 scheduled or personal task today.",
+      "eventType": "TASK_COMPLETED",
+      "target": 1,
+      "window": "daily",
+      "xpReward": 25,
+      "category": "academic",
+      "optional": false
+    },
+    {
+      "id": "daily_focus_session",
+      "title": "Daily Focus Session",
+      "description": "Complete 1 Focus, Pomodoro, or Study session today.",
+      "eventType": "FOCUS_COMPLETED",
+      "eventTypes": ["FOCUS_COMPLETED", "POMODORO_COMPLETED", "STUDY_SESSION_COMPLETED"],
+      "target": 1,
+      "window": "daily",
+      "xpReward": 25,
+      "category": "academic",
+      "optional": false
+    },
+    {
+      "id": "daily_mindful_pause",
+      "title": "Mindful Pause",
+      "description": "Take a quiet check-in with mood, journaling, breathing, or grounding.",
+      "eventType": "MOOD_LOGGED",
+      "eventTypes": ["MOOD_LOGGED", "JOURNAL_WRITTEN", "BREATHING_COMPLETED", "GROUNDING_COMPLETED"],
+      "target": 1,
+      "window": "daily",
+      "xpReward": 25,
+      "category": "wellbeing",
+      "optional": true
+    },
+    {
+      "id": "study_3_days",
+      "title": "Study 3 Days in a Week",
+      "description": "Hit your daily study goal on 3 days this week.",
+      "eventType": "DAILY_GOAL_MET",
+      "target": 3,
+      "window": "weekly",
+      "xpReward": 200,
+      "category": "academic",
+      "optional": false
+    },
+    {
+      "id": "complete_5_tasks",
+      "title": "Complete 5 Tasks",
+      "description": "Wrap up 5 study tasks during the week.",
+      "eventType": "TASK_COMPLETED",
+      "target": 5,
+      "window": "weekly",
+      "xpReward": 150,
+      "category": "academic",
+      "optional": false
+    },
+    {
+      "id": "weekly_focus_3",
+      "title": "Focus Trio",
+      "description": "Complete 3 Focus or Pomodoro sessions this week.",
+      "eventType": "FOCUS_COMPLETED",
+      "eventTypes": ["FOCUS_COMPLETED", "POMODORO_COMPLETED"],
+      "target": 3,
+      "window": "weekly",
+      "xpReward": 75,
+      "category": "academic",
+      "optional": false
+    },
+    {
+      "id": "weekly_journal_2",
+      "title": "Reflective Week",
+      "description": "Write 2 personal reflections in your journal this week.",
+      "eventType": "JOURNAL_WRITTEN",
+      "target": 2,
+      "window": "weekly",
+      "xpReward": 75,
+      "category": "wellbeing",
+      "optional": true
+    },
+    {
+      "id": "special_first_study_plan",
+      "title": "First Planned Study Session",
+      "description": "Complete your first scheduled study session.",
+      "eventType": "STUDY_SESSION_COMPLETED",
+      "target": 1,
+      "window": "special",
+      "xpReward": 50,
+      "category": "academic",
+      "optional": false
+    },
+    {
+      "id": "special_quiz_ace",
+      "title": "Quiz Practitioner",
+      "description": "Submit 3 review quizzes to test active recall.",
+      "eventType": "QUIZ_SUBMITTED",
+      "target": 3,
+      "window": "special",
+      "xpReward": 75,
+      "category": "academic",
+      "optional": false
+    }
+  ],
+  "achievements": [
+    {
+      "id": "first_task",
+      "title": "First Step",
+      "description": "Complete your first study task.",
+      "badgeName": "Starter",
+      "category": "academic",
+      "tier": "bronze",
+      "metric": "TASK_COMPLETED",
+      "target": 1
+    },
+    {
+      "id": "task_finisher",
+      "title": "Task Finisher",
+      "description": "Complete 10 study tasks.",
+      "badgeName": "Finisher",
+      "category": "academic",
+      "tier": "silver",
+      "metric": "TASK_COMPLETED",
+      "target": 10
+    },
+    {
+      "id": "focus_initiated",
+      "title": "Deep Worker",
+      "description": "Complete your first uninterrupted Focus session.",
+      "badgeName": "Deep Focus",
+      "category": "academic",
+      "tier": "bronze",
+      "metric": "FOCUS_COMPLETED",
+      "target": 1
+    },
+    {
+      "id": "focus_guardian",
+      "title": "Flow Guardian",
+      "description": "Complete 15 Focus sessions.",
+      "badgeName": "Flow Master",
+      "category": "academic",
+      "tier": "gold",
+      "metric": "FOCUS_COMPLETED",
+      "target": 15
+    },
+    {
+      "id": "study_consistent",
+      "title": "Planned Scholar",
+      "description": "Complete 10 scheduled study sessions.",
+      "badgeName": "Scholar",
+      "category": "academic",
+      "tier": "gold",
+      "metric": "STUDY_SESSION_COMPLETED",
+      "target": 10
+    },
+    {
+      "id": "quiz_challenger",
+      "title": "Quiz Explorer",
+      "description": "Complete 5 practice quizzes.",
+      "badgeName": "Quiz Whiz",
+      "category": "academic",
+      "tier": "silver",
+      "metric": "QUIZ_SUBMITTED",
+      "target": 5
+    },
+    {
+      "id": "mindful_observer",
+      "title": "Self-Aware",
+      "description": "Log 3 mood check-ins.",
+      "badgeName": "Observer",
+      "category": "wellbeing",
+      "tier": "bronze",
+      "metric": "MOOD_LOGGED",
+      "target": 3
+    },
+    {
+      "id": "reflective_writer",
+      "title": "Mindful Writer",
+      "description": "Write 5 journal reflections.",
+      "badgeName": "Diarist",
+      "category": "wellbeing",
+      "tier": "silver",
+      "metric": "JOURNAL_WRITTEN",
+      "target": 5
+    },
+    {
+      "id": "steady_breather",
+      "title": "Steady Breath",
+      "description": "Finish 3 complete breathing exercises.",
+      "badgeName": "Calm",
+      "category": "wellbeing",
+      "tier": "bronze",
+      "metric": "BREATHING_COMPLETED",
+      "target": 3
+    },
+    {
+      "id": "grounded_mind",
+      "title": "Present Moment",
+      "description": "Complete 3 grounding exercises.",
+      "badgeName": "Grounded",
+      "category": "wellbeing",
+      "tier": "silver",
+      "metric": "GROUNDING_COMPLETED",
+      "target": 3
+    },
+    {
+      "id": "level_5",
+      "title": "Rising Scholar",
+      "description": "Reach Player Level 5.",
+      "badgeName": "Level 5",
+      "category": "general",
+      "tier": "gold",
+      "metric": "LEVEL_REACHED",
+      "target": 5
+    },
+    {
+      "id": "streak_7",
+      "title": "Week Warrior",
+      "description": "Maintain a 7-day study or focus streak.",
+      "badgeName": "7-Day Streak",
+      "category": "general",
+      "tier": "legendary",
+      "metric": "STREAK_DAYS",
+      "target": 7
+    }
   ]
 }

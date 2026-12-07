@@ -14,6 +14,7 @@ import com.example.clamhustel.R
 import com.example.clamhustel.core.designsystem.component.PullToRefreshBox
 import com.example.clamhustel.core.designsystem.glass.FeatureRow
 import com.example.clamhustel.core.designsystem.glass.FocalCard
+import com.example.clamhustel.core.designsystem.glass.dockContentPadding
 import com.example.clamhustel.core.designsystem.state.StateContainer
 import com.example.clamhustel.ui.theme.Glass
 import com.example.clamhustel.ui.theme.GlassSpacing
@@ -43,8 +44,9 @@ fun InsightsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(GlassSpacing.ScreenHorizontal)
                     .verticalScroll(rememberScrollState())
+                    .padding(dockContentPadding(includeTopBar = false))
+                    .padding(GlassSpacing.ScreenHorizontal)
             ) {
                 Text(
                     stringResource(R.string.insights_title),

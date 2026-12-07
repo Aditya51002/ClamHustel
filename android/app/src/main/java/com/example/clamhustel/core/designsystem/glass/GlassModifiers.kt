@@ -6,8 +6,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -32,28 +34,38 @@ import com.example.clamhustel.ui.theme.GlassSpacing
 val LocalDockVisible = staticCompositionLocalOf { false }
 
 @Composable
-@ReadOnlyComposable
+fun dockOverlayBottomClearance(hasFab: Boolean = false): androidx.compose.ui.unit.Dp {
+    val dockVisible = LocalDockVisible.current
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    return when {
+        hasFab && dockVisible -> GlassSpacing.DockClearance + GlassSpacing.FabClearance + navBottom
+        dockVisible -> GlassSpacing.DockClearance + navBottom
+        hasFab -> GlassSpacing.FabClearance
+        else -> GlassSpacing.ItemGap
+    }
+}
+
+@Composable
 fun dockContentPadding(
     existing: PaddingValues = PaddingValues(),
-    hasFab: Boolean = false
+    hasFab: Boolean = false,
+    includeTopBar: Boolean = true
 ): PaddingValues {
     val layoutDirection = LocalLayoutDirection.current
     val dockVisible = LocalDockVisible.current
-    // main_graph Scaffold already reserves bottomBar clearance when GlassNavDock is visible,
-    // and standalone Scaffolds already include system navigation bar insets in their scaffoldPadding.
-    // Only add extra bottom space when a FAB needs clearance or a modest scroll cushion is helpful.
-    val clearance = when {
-        hasFab -> GlassSpacing.FabClearance
-        dockVisible -> GlassSpacing.ItemGap
-        else -> GlassSpacing.ItemGap
+    val topOverlay = if (includeTopBar && dockVisible) {
+        LocalTopBarClearance.current + GlassSpacing.Space8
+    } else {
+        GlassSpacing.Space0
     }
+    val bottomClearance = dockOverlayBottomClearance(hasFab = hasFab)
     val left = existing.calculateLeftPadding(layoutDirection)
     val right = existing.calculateRightPadding(layoutDirection)
     return PaddingValues(
         start = if (layoutDirection == LayoutDirection.Ltr) left else right,
-        top = existing.calculateTopPadding(),
+        top = existing.calculateTopPadding() + topOverlay,
         end = if (layoutDirection == LayoutDirection.Ltr) right else left,
-        bottom = existing.calculateBottomPadding() + clearance
+        bottom = existing.calculateBottomPadding() + bottomClearance
     )
 }
 

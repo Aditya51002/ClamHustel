@@ -13,6 +13,26 @@ describe('Gamification Logic Tests', () => {
       const xp = xpService.computeXp({ eventType: 'POMODORO_COMPLETED', focusMin: 25 }, config.xpRules);
       expect(xp).toBe(50); // 25 min * 2 per minute
     });
+
+    it('should compute study session completion XP with 4 quarter-duration lateness penalties', () => {
+      const cases = [
+        [120, 0, 20],
+        [120, 20, 20],
+        [120, 30, 15],
+        [120, 40, 15],
+        [120, 60, 10],
+        [120, 90, 5],
+        [120, 120, 0],
+        [120, 180, 0]
+      ];
+      for (const [scheduledDurationMin, lateStartMinutes, expected] of cases) {
+        const xp = xpService.computeXp(
+          { eventType: 'STUDY_SESSION_COMPLETED', scheduledDurationMin, lateStartMinutes },
+          config.xpRules
+        );
+        expect(xp).toBe(expected);
+      }
+    });
   });
 
   describe('Level Curve', () => {

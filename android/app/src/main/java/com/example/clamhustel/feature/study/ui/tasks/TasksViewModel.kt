@@ -3,6 +3,8 @@ package com.example.clamhustel.feature.study.ui.tasks
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.clamhustel.feature.study.data.StudyRepository
+import com.example.clamhustel.feature.study.data.local.StudySessionEntity
+import com.example.clamhustel.feature.study.data.local.StudySessionStatus
 import com.example.clamhustel.feature.study.data.local.SubjectEntity
 import com.example.clamhustel.feature.study.data.local.TaskEntity
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -17,6 +19,7 @@ enum class TaskFilter { ALL, TODAY, UPCOMING, DONE }
 data class TasksUiState(
     val tasks: List<TaskEntity> = emptyList(),
     val subjects: List<SubjectEntity> = emptyList(),
+    val linkedSessionsByTaskId: Map<String, List<StudySessionEntity>> = emptyMap(),
     val filter: TaskFilter = TaskFilter.ALL,
     val selectedSubjectId: String? = null,
     val isSheetOpen: Boolean = false,
@@ -35,11 +38,18 @@ class TasksViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TasksUiState())
+    private val safeSessionsFlow: Flow<List<StudySessionEntity>> =
+        runCatching { studyRepository.sessions }.getOrNull()?.onStart { emit(emptyList()) } ?: flowOf(emptyList())
+
     val uiState: StateFlow<TasksUiState> = combine(
         _uiState,
         studyRepository.tasks,
-        studyRepository.subjects
-    ) { state, tasks, subjects ->
+        studyRepository.subjects,
+        safeSessionsFlow
+    ) { state, tasks, subjects, sessions ->
+        val sessionsByTask = sessions
+            .filter { !it.taskId.isNullOrBlank() && it.status != StudySessionStatus.CANCELLED }
+            .groupBy { it.taskId!! }
         val filteredTasks = tasks.filter { task ->
             val matchesSubject = state.selectedSubjectId == null || task.subjectId == state.selectedSubjectId
             val matchesFilter = when (state.filter) {
@@ -66,7 +76,11 @@ class TasksViewModel @Inject constructor(
             }
             matchesSubject && matchesFilter
         }
-        state.copy(tasks = filteredTasks, subjects = subjects)
+        state.copy(
+            tasks = filteredTasks,
+            subjects = subjects,
+            linkedSessionsByTaskId = sessionsByTask
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TasksUiState())
 
     fun setFilter(filter: TaskFilter) {
@@ -158,13 +172,32 @@ class TasksViewModel @Inject constructor(
 
     fun toggleTaskComplete(task: TaskEntity) {
         viewModelScope.launch {
+            val linkedSessions = task.remoteId?.let { uiState.value.linkedSessionsByTaskId[it] }.orEmpty()
+            val openLinked = linkedSessions
+                .filter { !it.done && it.status in setOf(StudySessionStatus.SCHEDULED, StudySessionStatus.IN_PROGRESS) }
+                .minWithOrNull(compareBy<StudySessionEntity> { it.date }.thenBy { it.startMin })
+
+            if (task.status != "done" && openLinked != null) {
+                _uiState.update { it.copy(animatingXpTaskId = task.localId) }
+                kotlinx.coroutines.delay(400)
+                _uiState.update { it.copy(animatingXpTaskId = null) }
+                // Completing via the linked planned session keeps session XP ownership and prevents duplicate task XP
+                studyRepository.completeStudySession(openLinked)
+                return@launch
+            }
+
             val newStatus = if (task.status == "done") "todo" else "done"
             if (newStatus == "done") {
                 _uiState.update { it.copy(animatingXpTaskId = task.localId) }
                 kotlinx.coroutines.delay(1000)
                 _uiState.update { it.copy(animatingXpTaskId = null) }
             }
-            studyRepository.updateTask(task.copy(status = newStatus, completedAt = if (newStatus == "done") System.currentTimeMillis() else null))
+            studyRepository.updateTask(
+                task.copy(
+                    status = newStatus,
+                    completedAt = if (newStatus == "done") System.currentTimeMillis() else null
+                )
+            )
         }
     }
 

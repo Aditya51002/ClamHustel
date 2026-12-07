@@ -69,7 +69,7 @@ fun MoodScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = GlassSpacing.ScreenHorizontal),
-                contentPadding = dockContentPadding(),
+                contentPadding = dockContentPadding(includeTopBar = false),
                 verticalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)
             ) {
                 item {

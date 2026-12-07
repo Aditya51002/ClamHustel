@@ -9,6 +9,7 @@ const MoodEntry = require('../mood/mood.model');
 const moodService = require('../mood/mood.service');
 const focusService = require('../focus/focus.service');
 const xpService = require('../gamification/xp.service');
+const streakService = require('../gamification/streak.service');
 const config = require('../gamification/gamificationConfig');
 
 const toIsoDate = (d) => d.toISOString().slice(0, 10);
@@ -39,7 +40,12 @@ exports.getOverview = async (userId, rawDays = 7) => {
   ] = await Promise.all([
     XpLedger.aggregate([
       { $match: { userId: userObjId } },
-      { $group: { _id: null, totalXp: { $sum: '$amount' } } }
+      {
+        $group: {
+          _id: '$category',
+          total: { $sum: '$amount' }
+        }
+      }
     ]),
     Streak.find({ userId }).lean(),
     UserChallenge.find({ userId }).sort({ createdAt: -1 }).lean(),
@@ -81,7 +87,8 @@ exports.getOverview = async (userId, rawDays = 7) => {
       {
         $match: {
           userId: userObjId,
-          date: { $gte: windowStartStr, $lte: todayStr }
+          date: { $gte: windowStartStr, $lte: todayStr },
+          status: { $ne: 'CANCELLED' }
         }
       },
       {
@@ -119,7 +126,17 @@ exports.getOverview = async (userId, rawDays = 7) => {
       .lean()
   ]);
 
-  const totalXp = xpAgg[0]?.totalXp || 0;
+  let academicXp = 0;
+  let wellbeingXp = 0;
+  let generalXp = 0;
+  for (const row of xpAgg) {
+    if (row._id === 'wellbeing') wellbeingXp += row.total || 0;
+    else if (row._id === 'academic') academicXp += row.total || 0;
+    else generalXp += row.total ?? row.totalXp ?? 0;
+  }
+  academicXp = Math.max(0, academicXp);
+  wellbeingXp = Math.max(0, wellbeingXp);
+  const totalXp = Math.max(0, academicXp + wellbeingXp + generalXp);
   const levelInfo = xpService.levelFromXp(totalXp, config.levelCurve);
 
   const enrichedChallenges = userChallenges
@@ -164,10 +181,12 @@ exports.getOverview = async (userId, rawDays = 7) => {
   return {
     days,
     xp: totalXp,
+    academicXp,
+    wellbeingXp,
     level: levelInfo.level,
     xpIntoLevel: levelInfo.xpIntoLevel,
     xpForNext: levelInfo.xpForNext,
-    streaks,
+    streaks: streaks.map(streakService.formatStreak),
     activeChallenges: enrichedChallenges,
     completedChallengeCount,
     weeklyStudyMinutes,

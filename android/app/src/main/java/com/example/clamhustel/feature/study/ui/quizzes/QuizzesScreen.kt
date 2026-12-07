@@ -60,7 +60,7 @@ fun QuizzesScreen(
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxWidth().padding(padding).padding(horizontal = GlassSpacing.ScreenHorizontal),
-            contentPadding = dockContentPadding()
+            contentPadding = dockContentPadding(includeTopBar = false)
         ) {
             item {
                 FocalCard {

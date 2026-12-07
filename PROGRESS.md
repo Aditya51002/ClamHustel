@@ -150,8 +150,49 @@
   - **Navigation:** (1) dock restricted to top-level routes — static pass; (2) assistant thread dock/composer/insets/no-gap — implementation inspected, runtime insets not verified; (3) Back restoration of dock/selection plus assistant draft/scroll — implementation inspected and test source compiles, runtime not verified; (4) saved tab state/back stack — static pass; (5) dock/composer/FAB/snackbar collision avoidance — not visually verified; (6) light/dark and gesture/three-button behavior — not device-verified.
 - Verified with `cd android && ./gradlew :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin :app:testDebugUnitTest` and `git diff --check`. Android unit tests passed and the instrumentation test source compiled. `adb` is unavailable, so the instrumentation test, rendered previews, emulator screenshots, and runtime checklist checks were not run.
 
+## Study Planner Accountability, Gamification & Focus Mode (main)
+- **Planner Session Lifecycle & Validation (`api`, `ai`, `android`):**
+  - Extended `StudySession` with `SCHEDULED`, `IN_PROGRESS`, `COMPLETED`, `MISSED`, `CANCELLED` states, `scheduledStartAt`/`scheduledEndAt`, `timezone`, `actualStartedAt`, `completedAt`, `missedAt`, `cancelledAt`, `lateStartMinutes`, `xpEarned`, `xpAwarded`, `requiresAttention`, `rescheduledCount`, and `focusSessionId`, while keeping `done` backward-compatible.
+  - Added backend endpoints: `GET /api/v1/schedules/accountability/today`, `POST /api/v1/schedules/:id/start`, `POST /api/v1/schedules/:id/complete`, `POST /api/v1/schedules/:id/miss`, `POST /api/v1/schedules/:id/cancel`, `POST /api/v1/schedules/:id/reschedule`, and `GET /api/v1/schedules/:id/reward`.
+  - Fixed all 5 AI Study Planner bugs across Node.js, Python (`ai/app/routers/planner.py`), and Android (`SchedulePreviewValidator`, `PlanPreviewViewModel`, `PlannerComponents`): explicit `ALL`/`SELECTED`/`NONE` task selection mode (`[]` means 0 tasks), removed `take(10)` task truncation (added search, expand, select-all/deselect-all, selected count, sync indicator, and pre-generation sync of local-only tasks), included existing active sessions in `maxDailyMinutes` daily totals, enforced `breakMinutes` between consecutive sessions sorted by date/time, and decoupled Learning Profile defaults from manual user preferences.
+- **XP Reward System & Duplicate-XP Guard (`api` gamification & `XpLedger`):**
+  - Configured `STUDY_SESSION_COMPLETED` (`base: 20, intervals: 4`) in `api/src/data/gamification.json`, using timezone-aware lateness calculation (`zonedWallToUtc` + `User.timezone`) and 25% step reduction per completed quarter of scheduled duration (`20 -> 15 -> 10 -> 5 -> 0`).
+  - Integrated `STUDY_SESSION_COMPLETED` into the event bus and `XpLedger` (atomic transaction/compare-and-set + `(userId, eventType, sourceId)` uniqueness) and enforced single XP ownership across linked tasks (`skipXp` / `StudySession` link check) and linked Focus sessions (`plannedSessionId`).
+- **Android Notifications & Room v3 (`android`):**
+  - Added `StudyNotificationHelper`, `StudyNotificationTracker` (duplicate prevention), `StudyReminderScheduler` (10-min before, scheduled start with Start action, scheduled end with Complete / Incomplete / Reschedule actions, late-start XP alert, completion XP alert), `StudyReminderReceiver`, `StudyBootAndTimeReceiver` (boot, timezone, time, date recovery), and `StudySessionReconcileWorker`.
+  - Migrated Room from `v2` to `v3` (`MIGRATION_2_3`) adding accountability columns to `study_sessions` and creating `focus_distraction_events` for durable UUID-keyed distraction persistence and idempotent sync.
+  - Added `POST_NOTIFICATIONS` and `SCHEDULE_EXACT_ALARM` permission checks in `PermissionHelper` with graceful inexact/WorkManager fallback and actionable in-app prompt.
+- **Planner, Tasks, Home & Focus Integration (`android`):**
+  - Updated `PlanScreen`/`PlanViewModel`, `TasksScreen`/`TasksViewModel`, and `HomeScreen`/`HomeViewModel` with today's accountability summary, session cards showing potential/earned XP and status, Reschedule bottom sheet, linked task status/schedule/XP display, and Start Focus launch.
+  - Fixed Focus Mode bugs: removed double Pomodoro transition from `FocusViewModel.skipPomodoroPhase()` (sole service ownership serialized via `Mutex`), restricted `FocusSessionManager.isBlockingActive()` to `RUNNING && Deep Focus && FOCUS`, restarted `FocusForegroundService` cleanly on `RESUMED_RUNNING` recovery while preserving `RESTORED_PAUSED` and strict reboot interruption, converted Focus startup to local-first (`local_$startedAtMs` -> immediate timer/FGS -> async backend attach & error classification), and linked Focus sessions to planned study sessions via `plannedSessionId` without double XP.
+- **Verified Tests:**
+  - Android unit tests (`./gradlew :app:testDebugUnitTest`): **20 suites, 93 tests passed (0 failed, 0 skipped)**; `:app:compileDebugAndroidTestKotlin`, `:app:assembleDebug`, and `:app:lintDebug` succeeded.
+  - Python AI (`pytest` in `ai/`): **12 passed in 1.04s**.
+  - Node.js unit tests (`jest` DB-free suites in `api/`): **6 suites, 29 passed**.
+  - Not run in this environment: Node.js `mongodb-memory-server` integration suites failed to launch `mongod` due to missing host `libcrypto.so.1.1`/`libssl.so.1.1` (OpenSSL 3/4 host), and Android `connectedDebugAndroidTest` / live notification & Focus UI verification require a physical device or emulator.
+
+## XP Progression, Achievements & UI Modernization (main)
+- **Backend Gamification Engine & Durable Events (`api/`):**
+  - Extended `api/src/data/gamification.json` & `gamificationConfig.js` with `JOURNAL_WRITTEN` (15 XP, 30/day cap), `BREATHING_COMPLETED` (10 XP, 30/day cap), `GROUNDING_COMPLETED` (10 XP, 30/day cap), `ASSESSMENT_COMPLETED` (15 XP, 15/day cap), 12 configurable badges (`bronze`/`silver`/`gold`/`legendary` across `academic`/`wellbeing`/`general`), and daily/weekly/special quests (`daily_complete_task`, `daily_focus_session`, `daily_mindful_pause`, `study_3_days`, `complete_5_tasks`, `weekly_focus_3`, `weekly_journal_2`, `special_first_study_plan`, `special_quiz_ace`).
+  - Added `GamificationEvent` (`PENDING -> PROCESSING -> COMPLETED/FAILED` idempotent queue), `GamificationProfile` (`totalXp`, `academicXp`, `wellbeingXp`, `level`, `activityCounts`), `UserAchievement`, and `WellnessExercise` models alongside `XpLedger` category/description tracking and `Streak` history.
+  - Enforced wellbeing safeguards: identical XP regardless of mood score, journal sentiment/length, or PSS-10 stress band; 0 XP on incomplete breathing/grounding sessions; no compulsory wellbeing streaks and no XP deductions when streaks reset; timezone-aware daily/weekly boundaries via `api/src/utils/dateTime.js` (`User.timezone`).
+  - Fixed `quiz.service.js` to emit `attemptId` and `correctCount`, wired `ASSESSMENT_COMPLETED` in `stress.service.js`, required gamification listeners from `api/src/events/listeners.js`, aligned `Streak` DTO output (`key`/`current`/`longest` + `activity`/`currentStreak`/`longestStreak`), and exposed `GET /api/v1/gamification/{profile,history,achievements,quests,streaks}` and `POST /api/v1/wellness/exercises/complete`.
+- **Android UI Modernization & Gamification Integration (`android/`):**
+  - **Box Breathing (`BreathingScreen.kt` + `RelaxationViewModel.kt`):** Rebuilt 4-4-4-4 breathing animation locked to elapsed phase state (`READY`/`RUNNING`/`PAUSED`/`COMPLETED`), countdown seconds, cycle progress, pause/resume/end-early controls, and completion-only XP sync (wired for Breathing & Grounding in `WellnessMainScreen.kt`).
+  - **Deep Focus Running (`FocusScreen.kt`):** Refined animated circular countdown with visible light/dark tracks, tabular numerals, compact Strict Mode badge, secondary distractions count pill, and destructive-tinted End Session controls preserving Strict Mode confirmation.
+  - **PSS-10 Assessment (`StressScreen.kt` + `StressViewModel.kt`):** Refactored into progress header, `FocalCard` prompt, 5 selectable radio/card rows, Previous/Next preserving answers, explicit Submit confirmation dialog, and preserved PSS-10 scoring.
+  - **Modal Drawer & Dock Refraction (`AppNavHost.kt`):** Unified `ModalDrawerSheet` directional highlight/border rim with `GlassNavDock` using `backdropGlass`.
+  - **Progression & Quests UI (`ProgressScreen.kt`, `ProgressComponents.kt`, `ProgressViewModel.kt`, `ChallengesScreen.kt`, `ChallengesViewModel.kt`):** Added Academic/Wellbeing XP split, Achievements & Badges card, Recent XP History feed, and Daily/Weekly/Special quest filters backed by `/api/v1/gamification/*` and offline cache.
+- **Deferred Scope:** Reward Shop, tokens, virtual currency, cosmetic inventory, and public leaderboards remain excluded per specification.
+- **Verified Tests:**
+  - Node.js DB-free unit tests (`cd api && npx jest gamification.test.js gamificationEngine.unit.test.js progress.service.unit.test.js focus.service.unit.test.js schedule.service.unit.test.js aiClient.test.js`): **6 suites, 42 tests passed (0 failed, 0 skipped)**.
+  - Android unit tests (`./gradlew :app:testDebugUnitTest`): **21 suites, 98 tests passed (0 failed, 0 skipped)**; `:app:compileDebugAndroidTestKotlin`, `:app:assembleDebug`, and `:app:lintDebug` succeeded.
+  - Python AI (`PYTHONPATH=. ./venv/bin/pytest` in `ai/`): **12 passed**.
+  - Not run in this environment: `mongodb-memory-server` DB integration tests (host lacks `libcrypto.so.1.1`/`libssl.so.1.1`) and runtime `:app:connectedDebugAndroidTest` / device visual inspection (no emulator/device attached).
+
 ## Open TODOs
-- Set `GEMINI_MODEL=gemini-3.5-flash-lite` in the AI service's Render environment and redeploy.
+- Run Node.js `mongodb-memory-server` / MongoDB integration tests on an environment with MongoDB / OpenSSL 1.1 compat libraries.
+- Run Android instrumentation tests (`./gradlew :app:connectedDebugAndroidTest`) and visually verify light/dark theme contrast, animations, and edge-to-edge refraction on an Android device/emulator.
 
 ## Next Part
 - Await next requested task.

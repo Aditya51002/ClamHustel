@@ -56,11 +56,17 @@ interface StudySessionDao {
     @Query("SELECT * FROM study_sessions ORDER BY date ASC, startMin ASC")
     fun getAllSessions(): Flow<List<StudySessionEntity>>
 
+    @Query("SELECT * FROM study_sessions ORDER BY date ASC, startMin ASC")
+    suspend fun getAllSessionsOnce(): List<StudySessionEntity>
+
     @Query("SELECT * FROM study_sessions WHERE date = :date ORDER BY startMin ASC")
     fun getSessionsForDate(date: String): Flow<List<StudySessionEntity>>
 
     @Query("SELECT * FROM study_sessions WHERE isSynced = 0")
     suspend fun getUnsyncedSessions(): List<StudySessionEntity>
+
+    @Query("SELECT * FROM study_sessions WHERE localId = :localId")
+    suspend fun getSessionByLocalId(localId: Long): StudySessionEntity?
 
     @Query("SELECT * FROM study_sessions WHERE remoteId = :remoteId")
     suspend fun getSessionByRemoteId(remoteId: String): StudySessionEntity?

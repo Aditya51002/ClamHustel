@@ -1,5 +1,8 @@
 package com.example.clamhustel.feature.focus.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -92,17 +95,37 @@ import com.example.clamhustel.ui.theme.GlassShapes
 import com.example.clamhustel.ui.theme.GlassSpacing
 import java.util.Locale
 
+data class PlannedFocusLaunch(
+    val plannedSessionId: String?,
+    val subjectId: String?,
+    val taskName: String,
+    val durationMin: Int,
+    val nonce: Int
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FocusScreen(
     onNestedRouteChanged: (String?) -> Unit = {},
     onNavigateToMood: () -> Unit = {},
+    plannedFocusLaunch: PlannedFocusLaunch? = null,
     viewModel: FocusViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val focusThemes = remember { loadFocusThemes(context) }
+
+    LaunchedEffect(plannedFocusLaunch?.nonce) {
+        val launch = plannedFocusLaunch ?: return@LaunchedEffect
+        viewModel.startSessionForPlannedStudy(
+            context = context,
+            plannedSessionId = launch.plannedSessionId,
+            subjectId = launch.subjectId,
+            taskName = launch.taskName,
+            durationMin = launch.durationMin
+        )
+    }
 
     // Recheck permissions immediately when returning from Android Settings
     DisposableEffect(lifecycleOwner) {
@@ -167,120 +190,122 @@ fun FocusScreen(
                 )
             }
             else -> {
-                Column(
+                val presetMinutes = listOf(15, 25, 45, 60)
+                val isPresetSelected = presetMinutes.any {
+                    uiState.selectedDurationMinutes == it && uiState.customDurationInput == it.toString()
+                }
+                var customExpanded by remember(isPresetSelected) { mutableStateOf(!isPresetSelected) }
+                val customMinutes = uiState.customDurationInput.toIntOrNull()
+                val invalidDuration = customMinutes == null || customMinutes <= 0 ||
+                    customMinutes > Int.MAX_VALUE / 60
+
+                LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = GlassSpacing.ScreenHorizontal, vertical = GlassSpacing.Space8)
+                        .padding(horizontal = GlassSpacing.ScreenHorizontal),
+                    contentPadding = dockContentPadding(),
+                    verticalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)
                 ) {
                     if (uiState.statusNotice != null) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .glassSurface(GlassLevel.Raised, GlassShapes.Button)
-                                .padding(horizontal = GlassSpacing.CardPadding, vertical = GlassSpacing.Space8),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = uiState.statusNotice.orEmpty(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Glass.colors.textPrimary,
-                                modifier = Modifier.weight(1f)
-                            )
-                            TextButton(onClick = viewModel::dismissNotice) {
-                                Text("Dismiss")
-                            }
-                        }
-                        Spacer(Modifier.height(GlassSpacing.Space8))
-                    }
-
-                    if (uiState.isRunning && uiState.isMinimized) {
-                        FocalCard(modifier = Modifier.padding(bottom = GlassSpacing.ItemGap)) {
-                            Text(
-                                stringResource(R.string.focus_session_paused),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Glass.colors.textSecondary
-                            )
-                            Spacer(modifier = Modifier.height(GlassSpacing.Space4))
-                            Text(
-                                uiState.taskName.ifBlank { stringResource(R.string.focus_session_default_name) },
-                                style = MaterialTheme.typography.titleLarge
-                            )
-                            Spacer(modifier = Modifier.height(GlassSpacing.ItemGap))
-                            PrimaryButton(
-                                text = stringResource(R.string.focus_resume_minimized),
-                                onClick = { viewModel.resumeSession(context) }
-                            )
-                            Spacer(modifier = Modifier.height(GlassSpacing.Space8))
-                            TextButton(
-                                onClick = { viewModel.requestEndSession(context) },
-                                modifier = Modifier.fillMaxWidth()
+                        item {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .glassSurface(GlassLevel.Raised, GlassShapes.Button)
+                                    .padding(horizontal = GlassSpacing.CardPadding, vertical = GlassSpacing.Space8),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(stringResource(R.string.end_session), color = MaterialTheme.colorScheme.error)
-                            }
-                        }
-                    } else {
-                        val presetMinutes = listOf(15, 25, 45, 60)
-                        val isPresetSelected = presetMinutes.any {
-                            uiState.selectedDurationMinutes == it && uiState.customDurationInput == it.toString()
-                        }
-                        var customExpanded by remember(isPresetSelected) { mutableStateOf(!isPresetSelected) }
-                        val customMinutes = uiState.customDurationInput.toIntOrNull()
-                        val invalidDuration = customMinutes == null || customMinutes <= 0 ||
-                            customMinutes > Int.MAX_VALUE / 60
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(GlassShapes.Pill)
-                                .background(Glass.colors.surfaceQuiet)
-                                .padding(GlassSpacing.Space4)
-                        ) {
-                            listOf(
-                                "Pomodoro" to stringResource(R.string.focus_mode_pomodoro),
-                                "Deep Focus" to stringResource(R.string.focus_mode_deep)
-                            ).forEach { (mode, label) ->
-                                val selected = uiState.activeTab == mode
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(GlassShapes.Pill)
-                                        .background(if (selected) Glass.colors.surfaceFocal else Color.Transparent)
-                                        .selectable(
-                                            selected = selected,
-                                            role = Role.Tab,
-                                            onClick = { viewModel.setActiveTab(mode) }
-                                        )
-                                        .heightIn(min = GlassSpacing.ControlTarget),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = label,
-                                        color = if (selected) primaryColor else Glass.colors.textSecondary,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                                    )
+                                Text(
+                                    text = uiState.statusNotice.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Glass.colors.textPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(onClick = viewModel::dismissNotice) {
+                                    Text("Dismiss")
                                 }
                             }
                         }
+                    }
 
-                        Spacer(modifier = Modifier.height(GlassSpacing.Space8))
-                        Text(
-                            text = if (uiState.activeTab == "Pomodoro") {
-                                "Pomodoro: ${uiState.selectedDurationMinutes}m focus with ${uiState.pomodoroConfig.shortBreakMin}m short breaks and ${uiState.pomodoroConfig.longBreakMin}m long breaks every ${uiState.pomodoroConfig.cyclesBeforeLongBreak} cycles."
-                            } else {
-                                "Deep Focus: single distraction-blocking block with optional Strict Mode."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Glass.colors.textSecondary
-                        )
-                        Spacer(modifier = Modifier.height(GlassSpacing.ItemGap))
+                    if (uiState.isRunning && uiState.isMinimized) {
+                        item {
+                            FocalCard {
+                                Text(
+                                    stringResource(R.string.focus_session_paused),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Glass.colors.textSecondary
+                                )
+                                Spacer(modifier = Modifier.height(GlassSpacing.Space4))
+                                Text(
+                                    uiState.taskName.ifBlank { stringResource(R.string.focus_session_default_name) },
+                                    style = MaterialTheme.typography.titleLarge
+                                )
+                                Spacer(modifier = Modifier.height(GlassSpacing.ItemGap))
+                                PrimaryButton(
+                                    text = stringResource(R.string.focus_resume_minimized),
+                                    onClick = { viewModel.resumeSession(context) }
+                                )
+                                Spacer(modifier = Modifier.height(GlassSpacing.Space8))
+                                TextButton(
+                                    onClick = { viewModel.requestEndSession(context) },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(stringResource(R.string.end_session), color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    } else {
+                        item {
+                            Column(verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(GlassShapes.Pill)
+                                        .background(Glass.colors.surfaceQuiet)
+                                        .padding(GlassSpacing.Space4)
+                                ) {
+                                    listOf(
+                                        "Pomodoro" to stringResource(R.string.focus_mode_pomodoro),
+                                        "Deep Focus" to stringResource(R.string.focus_mode_deep)
+                                    ).forEach { (mode, label) ->
+                                        val selected = uiState.activeTab == mode
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(GlassShapes.Pill)
+                                                .background(if (selected) Glass.colors.surfaceFocal else Color.Transparent)
+                                                .selectable(
+                                                    selected = selected,
+                                                    role = Role.Tab,
+                                                    onClick = { viewModel.setActiveTab(mode) }
+                                                )
+                                                .heightIn(min = GlassSpacing.ControlTarget),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                color = if (selected) primaryColor else Glass.colors.textSecondary,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                            )
+                                        }
+                                    }
+                                }
 
-                        LazyColumn(
-                            modifier = Modifier.weight(1f),
-                            contentPadding = dockContentPadding(),
-                            verticalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)
-                        ) {
-                            item {
+                                Text(
+                                    text = if (uiState.activeTab == "Pomodoro") {
+                                        "Pomodoro: ${uiState.selectedDurationMinutes}m focus with ${uiState.pomodoroConfig.shortBreakMin}m short breaks and ${uiState.pomodoroConfig.longBreakMin}m long breaks every ${uiState.pomodoroConfig.cyclesBeforeLongBreak} cycles."
+                                    } else {
+                                        "Deep Focus: single distraction-blocking block with optional Strict Mode."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Glass.colors.textSecondary
+                                )
+                            }
+                        }
+
+                        item {
                                 FocalCard {
                                     Text(
                                         stringResource(R.string.focus_duration),
@@ -504,7 +529,6 @@ fun FocusScreen(
                 }
             }
         }
-    }
 
     if (uiState.showPermissionWizard) {
         FocusPermissionsDialog(
@@ -634,10 +658,16 @@ fun FocusRunningScreen(
     val minutes = uiState.timeLeftSec.coerceAtLeast(0) / 60
     val seconds = uiState.timeLeftSec.coerceAtLeast(0) % 60
     val timeStr = String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
-    val progress = if (uiState.totalPlannedSec > 0) {
+    val rawProgress = if (uiState.totalPlannedSec > 0) {
         (uiState.timeLeftSec.toFloat() / uiState.totalPlannedSec.toFloat()).coerceIn(0f, 1f)
     } else 0f
-    val trackColor = Glass.colors.borderSubtle
+    val progress by animateFloatAsState(
+        targetValue = rawProgress,
+        animationSpec = tween(durationMillis = 300),
+        label = "focus_progress"
+    )
+    val trackColor = Glass.colors.borderFocal.copy(alpha = if (Glass.colors.isDark) 0.45f else 0.75f)
+    val innerGlowColor = primaryColor.copy(alpha = if (Glass.colors.isDark) 0.08f else 0.06f)
 
     val phaseText = when {
         uiState.activeTab == "Deep Focus" -> if (uiState.isStrict) "Deep Focus · Strict Mode" else "Deep Focus"
@@ -659,7 +689,11 @@ fun FocusRunningScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Surface(color = Glass.colors.surfaceRaised, shape = GlassShapes.Pill) {
+            Surface(
+                color = Glass.colors.surfaceRaised,
+                shape = GlassShapes.Pill,
+                border = BorderStroke(GlassSpacing.Space1, Glass.colors.borderFocal)
+            ) {
                 Row(
                     modifier = Modifier.padding(horizontal = GlassSpacing.ItemGap, vertical = GlassSpacing.Space4),
                     verticalAlignment = Alignment.CenterVertically,
@@ -696,6 +730,10 @@ fun FocusRunningScreen(
                         )
                         val arcTopLeft = Offset(strokeWidth / 2f, strokeWidth / 2f)
                         onDrawBehind {
+                            drawCircle(
+                                color = innerGlowColor,
+                                radius = (size.minDimension - strokeWidth * 2f) / 2f
+                            )
                             drawArc(
                                 color = trackColor,
                                 startAngle = -90f,
@@ -720,7 +758,7 @@ fun FocusRunningScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = timeStr,
-                        style = MaterialTheme.typography.headlineLarge,
+                        style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.Bold,
                         color = Glass.colors.textPrimary,
                         modifier = Modifier.testTag("focus_running_timer")
@@ -750,11 +788,18 @@ fun FocusRunningScreen(
                 )
             }
             Spacer(modifier = Modifier.height(GlassSpacing.Space8))
-            Text(
-                stringResource(R.string.focus_distractions_count, uiState.distractionCount),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Glass.colors.textSecondary
-            )
+            Surface(
+                color = Glass.colors.surfaceQuiet,
+                shape = GlassShapes.Pill,
+                border = BorderStroke(GlassSpacing.Space1, Glass.colors.borderSubtle)
+            ) {
+                Text(
+                    stringResource(R.string.focus_distractions_count, uiState.distractionCount),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Glass.colors.textSecondary,
+                    modifier = Modifier.padding(horizontal = GlassSpacing.ItemGap, vertical = GlassSpacing.Space4)
+                )
+            }
 
             Spacer(modifier = Modifier.height(GlassSpacing.SectionGap))
 
@@ -784,11 +829,12 @@ fun FocusRunningScreen(
                     }
                 }
 
-                Button(
+                OutlinedButton(
                     onClick = onEnd,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
+                    border = BorderStroke(GlassSpacing.Space1, MaterialTheme.colorScheme.error.copy(alpha = 0.7f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f),
+                        contentColor = MaterialTheme.colorScheme.error
                     ),
                     modifier = Modifier.heightIn(min = GlassSpacing.ControlTarget)
                 ) {

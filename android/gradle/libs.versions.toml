@@ -22,6 +22,7 @@ coroutines = "1.8.0"
 workManager = "2.9.0"
 securityCrypto = "1.1.0-alpha06"
 hiltNavigationCompose = "1.2.0"
+haze = "0.7.3"
 turbine = "1.1.0"
 mockk = "1.13.10"
 
@@ -68,6 +69,7 @@ work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "w
 security-crypto = { module = "androidx.security:security-crypto", version.ref = "securityCrypto" }
 hilt-navigation-compose = { module = "androidx.hilt:hilt-navigation-compose", version.ref = "hiltNavigationCompose" }
 turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
+haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
 mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
 
 [plugins]

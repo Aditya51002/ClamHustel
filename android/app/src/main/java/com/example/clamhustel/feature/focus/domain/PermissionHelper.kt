@@ -1,6 +1,7 @@
 package com.example.clamhustel.feature.focus.domain
 
 import android.Manifest
+import android.app.AlarmManager
 import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
@@ -22,7 +23,8 @@ data class FocusPermissionStatus(
     val accessibilityEnabled: Boolean = false,
     val usageAccessGranted: Boolean = false,
     val notificationGranted: Boolean = false,
-    val batteryOptimizationIgnored: Boolean = false
+    val batteryOptimizationIgnored: Boolean = false,
+    val exactAlarmGranted: Boolean = true
 ) {
     val canBlockApps: Boolean
         get() = accessibilityEnabled || usageAccessGranted
@@ -40,7 +42,8 @@ object PermissionHelper {
         accessibilityEnabled = isAccessibilityEnabled(context),
         usageAccessGranted = isUsageAccessGranted(context),
         notificationGranted = isNotificationGranted(context),
-        batteryOptimizationIgnored = isBatteryOptimizationIgnored(context)
+        batteryOptimizationIgnored = isBatteryOptimizationIgnored(context),
+        exactAlarmGranted = isExactAlarmGranted(context)
     )
 
     fun isAccessibilityEnabled(context: Context): Boolean {
@@ -96,6 +99,28 @@ object PermissionHelper {
             val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
             powerManager.isIgnoringBatteryOptimizations(context.packageName)
         } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun isExactAlarmGranted(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+                alarmManager?.canScheduleExactAlarms() ?: false
+            }.getOrDefault(false)
+        } else {
+            true
+        }
+    }
+
+    fun launchExactAlarmSettings(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                data = Uri.parse("package:${context.packageName}")
+            }
+            launchSafe(context, intent) || launchAppDetailsSettings(context)
+        } else {
             false
         }
     }

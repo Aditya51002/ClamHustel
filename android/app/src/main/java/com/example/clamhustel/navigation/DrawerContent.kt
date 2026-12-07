@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -275,7 +276,9 @@ private fun CalmWeekDrawerItem(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val containerColor = if (selected) Glass.colors.surfaceFocal else Color.Transparent
+    val tokens = Glass.tokens
+    val containerColor = if (selected) tokens.drawerSelectedContainer else Color.Transparent
+    val borderColor = if (selected) tokens.drawerSelectedBorder else Color.Transparent
     val iconTint = if (selected) Glass.colors.accentAlt else Glass.colors.textSecondary
     val textColor = if (selected) Glass.colors.textPrimary else Glass.colors.textSecondary
 
@@ -284,7 +287,8 @@ private fun CalmWeekDrawerItem(
             .fillMaxWidth()
             .padding(horizontal = GlassSpacing.ItemGap)
             .clip(GlassShapes.Button)
-            .background(containerColor)
+            .background(containerColor, GlassShapes.Button)
+            .border(GlassSpacing.Space1, borderColor, GlassShapes.Button)
             .clickable(role = Role.Button, onClick = onClick)
             .heightIn(min = GlassSpacing.ControlTarget)
             .padding(horizontal = GlassSpacing.ItemGap, vertical = GlassSpacing.Space8)
@@ -335,7 +339,8 @@ private fun DrawerAccountFooter(
             modifier = Modifier
                 .size(36.dp)
                 .clip(CircleShape)
-                .background(Glass.colors.surfaceFocal),
+                .background(Glass.tokens.drawerSelectedContainer, CircleShape)
+                .border(GlassSpacing.Space1, Glass.tokens.drawerSelectedBorder, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             if (initials.isNotEmpty()) {

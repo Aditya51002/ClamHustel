@@ -108,7 +108,7 @@ class PlanViewModelTest {
         viewModel.deleteSession(session)
         advanceUntilIdle()
 
-        coVerify { studyRepository.updateSession(match { it.localId == 5L && it.done }) }
+        coVerify { studyRepository.completeStudySession(match { it.localId == 5L }, any(), any()) }
         coVerify { studyRepository.deleteSession(session) }
     }
 }

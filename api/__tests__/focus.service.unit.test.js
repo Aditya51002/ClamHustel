@@ -152,4 +152,54 @@ describe('focus.service hardening unit tests', () => {
     ]);
     expect(Object.keys(stats.dailyMinutes[0]).sort()).toEqual(['date', 'sessions', 'totalMin']);
   });
+
+  it('forwards plannedSessionId on FOCUS_COMPLETED so linked planned session retains XP ownership', async () => {
+    const plannedSessionId = '507f1f77bcf86cd799439099';
+    FocusSession.findOne.mockResolvedValue({
+      _id: sessionId,
+      userId,
+      mode: 'normal',
+      status: 'running',
+      plannedMin: 45,
+      startedAt: new Date(Date.now() - 45 * 60000),
+      endedAt: null,
+      plannedSessionId
+    });
+    FocusSession.findOneAndUpdate.mockImplementation((_f, u) =>
+      Promise.resolve({ _id: sessionId, userId, mode: 'normal', plannedMin: 45, plannedSessionId, ...u.$set })
+    );
+
+    await focusService.endSession(sessionId, userId, true, 45);
+    expect(eventBus.emit).toHaveBeenCalledWith(
+      eventTypes.FOCUS_COMPLETED,
+      expect.objectContaining({ sessionId, plannedSessionId })
+    );
+  });
+
+  it('deduplicates batchDistractions retries by eventId without inflating distractionCount', async () => {
+    const save = jest.fn().mockResolvedValue(true);
+    const sessionDoc = {
+      _id: sessionId,
+      userId,
+      status: 'running',
+      endedAt: null,
+      distractionCount: 1,
+      save
+    };
+    FocusSession.findOne.mockResolvedValue(sessionDoc);
+    DistractionAttempt.find.mockReturnValue({
+      lean: jest.fn().mockResolvedValue([{ eventId: 'evt-1' }])
+    });
+    DistractionAttempt.insertMany.mockResolvedValue([{ _id: 'd2' }]);
+
+    const res = await focusService.batchDistractions(sessionId, userId, [
+      { eventId: 'evt-1', packageName: 'com.foo', appLabel: 'Foo', at: '2026-12-07T10:00:00Z' },
+      { eventId: 'evt-2', packageName: 'com.bar', appLabel: 'Bar', at: '2026-12-07T10:01:00Z' },
+      { eventId: 'evt-2', packageName: 'com.bar', appLabel: 'Bar', at: '2026-12-07T10:01:00Z' }
+    ]);
+
+    expect(res.recorded).toBe(1);
+    expect(res.distractionCount).toBe(2);
+    expect(DistractionAttempt.insertMany).toHaveBeenCalledTimes(1);
+  });
 });

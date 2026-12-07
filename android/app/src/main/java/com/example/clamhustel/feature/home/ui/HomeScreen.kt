@@ -91,7 +91,14 @@ fun resolveHomePrimaryFocus(
     tasks: List<TaskDto>,
     nowMinutes: Int
 ): HomePrimaryFocus {
-    val openSessions = schedules.filter { it.done != true && it.completed != true }
+    val openSessions = schedules.filter {
+        it.done != true &&
+            it.completed != true &&
+            it.status !in setOf("COMPLETED", "MISSED", "CANCELLED")
+    }
+    val inProgressSession = openSessions.firstOrNull { it.status == "IN_PROGRESS" }
+    if (inProgressSession != null) return HomePrimaryFocus.ActiveSession(inProgressSession)
+
     val activeSession = openSessions
         .filter { session ->
             val start = session.startMin ?: return@filter false
@@ -155,8 +162,8 @@ internal fun buildHomeTodayScheduleItems(
     }
 
     val allItems = buildList {
-        sortedSessions.forEach { session ->
-            val isDone = session.done == true || session.completed == true
+        sortedSessions.filter { it.status != "CANCELLED" }.forEach { session ->
+            val isDone = session.done == true || session.completed == true || session.status == "COMPLETED"
             val title = session.title?.takeIf { it.isNotBlank() }
                 ?: session.taskId?.let { taskId -> tasks.find { it._id == taskId }?.title }
                 ?: session.goal?.takeIf { it.isNotBlank() }
@@ -165,13 +172,19 @@ internal fun buildHomeTodayScheduleItems(
                 String.format(Locale.getDefault(), "%02d:%02d", startMin / 60, startMin % 60)
             } ?: "Unscheduled"
             val subtitle = "$timePart · ${session.durationMin} min"
+            val badgeLabel = when {
+                isDone -> "+${session.xpEarned} XP"
+                session.status == "MISSED" -> "Missed · 0 XP"
+                session.status == "IN_PROGRESS" -> "Active · ${session.potentialXp} XP"
+                else -> "${session.potentialXp} XP"
+            }
             add(
                 HomeScheduleItem(
                     id = "session-${session._id}",
                     title = title,
                     subtitle = subtitle,
                     isDone = isDone,
-                    statusLabel = if (isDone) "Done" else "Planned"
+                    statusLabel = badgeLabel
                 )
             )
         }
@@ -196,6 +209,7 @@ fun HomeScreen(
     onNavigateToProgress: () -> Unit = {},
     onNavigateToChallenges: () -> Unit = {},
     onStartFocus: () -> Unit = {},
+    onStartFocusForSession: (StudySessionDto) -> Unit = { _ -> onStartFocus() },
     onPlanWithAi: () -> Unit = {},
     onNavigateToStudy: () -> Unit = {},
     onNavigateToMood: () -> Unit = {},
@@ -229,6 +243,7 @@ fun HomeScreen(
         onNavigateToProgress = onNavigateToProgress,
         onNavigateToChallenges = onNavigateToChallenges,
         onStartFocus = onStartFocus,
+        onStartFocusForSession = onStartFocusForSession,
         onPlanWithAi = onPlanWithAi,
         onNavigateToStudy = onNavigateToStudy,
         onNavigateToMood = onNavigateToMood,
@@ -259,7 +274,8 @@ fun HomeDashboardContent(
     onPlanWithAi: () -> Unit,
     onNavigateToStudy: () -> Unit,
     onNavigateToMood: () -> Unit,
-    onNavigateToInsights: () -> Unit
+    onNavigateToInsights: () -> Unit,
+    onStartFocusForSession: (StudySessionDto) -> Unit = { _ -> onStartFocus() }
 ) {
     val userName = (userState as? SectionState.Success)?.data?.name?.takeIf { it.isNotBlank() }
         ?: stringResource(R.string.home_default_name)
@@ -380,7 +396,7 @@ fun HomeDashboardContent(
                     is SectionState.Success -> {
                         when (primaryFocus) {
                             is HomePrimaryFocus.ActiveSession -> {
-                                Text("Active session", style = MaterialTheme.typography.labelLarge, color = Glass.colors.accentAlt)
+                                Text("Active session · ${primaryFocus.session.potentialXp} XP", style = MaterialTheme.typography.labelLarge, color = Glass.colors.accentAlt)
                                 Spacer(Modifier.height(GlassSpacing.Space4))
                                 Text(
                                     sessionTitle(primaryFocus.session, scheduleTasksState.data.tasks),
@@ -393,10 +409,13 @@ fun HomeDashboardContent(
                                     color = Glass.colors.textSecondary
                                 )
                                 Spacer(Modifier.height(GlassSpacing.ItemGap))
-                                PrimaryButton(text = "Resume active session", onClick = onStartFocus)
+                                PrimaryButton(
+                                    text = "Resume active session",
+                                    onClick = { onStartFocusForSession(primaryFocus.session) }
+                                )
                             }
                             is HomePrimaryFocus.UpcomingSession -> {
-                                Text(stringResource(R.string.home_next_session), style = MaterialTheme.typography.labelLarge, color = Glass.colors.accentAlt)
+                                Text("${stringResource(R.string.home_next_session)} · ${primaryFocus.session.potentialXp} XP", style = MaterialTheme.typography.labelLarge, color = Glass.colors.accentAlt)
                                 Spacer(Modifier.height(GlassSpacing.Space4))
                                 Text(
                                     sessionTitle(primaryFocus.session, scheduleTasksState.data.tasks),
@@ -409,7 +428,10 @@ fun HomeDashboardContent(
                                     color = Glass.colors.textSecondary
                                 )
                                 Spacer(Modifier.height(GlassSpacing.ItemGap))
-                                PrimaryButton(text = stringResource(R.string.home_start_focus), onClick = onStartFocus)
+                                PrimaryButton(
+                                    text = stringResource(R.string.home_start_focus),
+                                    onClick = { onStartFocusForSession(primaryFocus.session) }
+                                )
                             }
                             is HomePrimaryFocus.PendingTask -> {
                                 Text(stringResource(R.string.home_next_task), style = MaterialTheme.typography.labelLarge, color = Glass.colors.accentAlt)
@@ -451,6 +473,48 @@ fun HomeDashboardContent(
                 is SectionState.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 is SectionState.Error -> ErrorRow(scheduleTasksState.message, onRetrySchedule)
                 is SectionState.Success -> {
+                    val todaySessions = scheduleTasksState.data.schedules.filter { it.status != "CANCELLED" }
+                    if (todaySessions.isNotEmpty()) {
+                        val completedSessions = todaySessions.filter { it.done == true || it.completed == true || it.status == "COMPLETED" }
+                        val missedSessions = todaySessions.filter { it.status == "MISSED" }
+                        val activeSessions = todaySessions.filter { it.status == "IN_PROGRESS" }
+                        val upcomingSessions = todaySessions.filter {
+                            it.done != true && it.completed != true && it.status !in setOf("COMPLETED", "MISSED", "IN_PROGRESS")
+                        }
+                        val xpEarnedToday = completedSessions.sumOf { it.xpEarned }
+                        val remainingPlannedMin = (activeSessions + upcomingSessions).sumOf { it.durationMin }
+                        val nextUpcomingMin = upcomingSessions
+                            .mapNotNull { it.startMin }
+                            .filter { it >= nowMinutes }
+                            .minOrNull()
+                        val countdownText = nextUpcomingMin?.let {
+                            val diff = it - nowMinutes
+                            if (diff == 0) "Starting now" else "Next in ${diff}m"
+                        } ?: if (remainingPlannedMin > 0) "${remainingPlannedMin}m left" else "All settled"
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .glassSurface(GlassLevel.Quiet, GlassShapes.Button)
+                                .padding(horizontal = GlassSpacing.CardPadding, vertical = GlassSpacing.Space8),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${upcomingSessions.size} upcoming · ${activeSessions.size} active · ${completedSessions.size} done · ${missedSessions.size} missed",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Glass.colors.textSecondary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "+$xpEarnedToday XP · $countdownText",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Glass.colors.accentAlt
+                            )
+                        }
+                        Spacer(Modifier.height(GlassSpacing.Space8))
+                    }
+
                     val (items, totalCount) = buildHomeTodayScheduleItems(
                         schedules = scheduleTasksState.data.schedules,
                         tasks = scheduleTasksState.data.tasks,

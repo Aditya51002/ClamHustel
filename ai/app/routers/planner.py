@@ -121,6 +121,20 @@ def _overlaps(start_a: int, dur_a: int, start_b: int, dur_b: int) -> bool:
     return start_a < end_b and end_a > start_b
 
 
+def _violates_break(
+    start_a: int, dur_a: int, start_b: int, dur_b: int, break_minutes: int
+) -> bool:
+    if break_minutes <= 0:
+        return False
+    end_a = start_a + dur_a
+    end_b = start_b + dur_b
+    if end_a <= start_b:
+        return (start_b - end_a) < break_minutes
+    if end_b <= start_a:
+        return (start_a - end_b) < break_minutes
+    return False
+
+
 def validate_and_filter_sessions(
     request: PlannerRequest,
     raw_sessions: List[Session],
@@ -140,17 +154,20 @@ def validate_and_filter_sessions(
         availability_by_day.setdefault(normalize_weekday(slot.day), []).append(slot)
 
     existing_by_date: Dict[str, List[Tuple[int, int]]] = {}
+    daily_minutes: Dict[str, int] = {}
     for existing in request.existingScheduledSlots:
         existing_by_date.setdefault(existing.date, []).append((existing.startMin, existing.durationMin))
+        daily_minutes[existing.date] = daily_minutes.get(existing.date, 0) + existing.durationMin
 
     accepted: List[Session] = []
     warnings: List[str] = []
     seen_warnings: set = set()
     accepted_by_date: Dict[str, List[Tuple[int, int]]] = {}
-    daily_minutes: Dict[str, int] = {}
     seen_signatures: set = set()
+    min_break = request.breakMinutes if request.breakMinutes is not None else 0
 
-    for session in raw_sessions:
+    sorted_raw = sorted(raw_sessions, key=lambda s: (s.date or "", s.startMin))
+    for session in sorted_raw:
         subject = subject_map.get(session.subjectId)
         if subject is None:
             _append_warning(warnings, seen_warnings, f"Skipped session referencing unknown subject '{session.subjectId}'.")
@@ -223,6 +240,23 @@ def validate_and_filter_sessions(
         if any(_overlaps(session.startMin, session.durationMin, s, d) for s, d in accepted_by_date.get(iso_date, [])):
             _append_warning(warnings, seen_warnings, f"Skipped overlapping session generated on {iso_date}.")
             continue
+
+        if min_break > 0:
+            breaks_existing = any(
+                _violates_break(session.startMin, session.durationMin, s, d, min_break)
+                for s, d in existing_by_date.get(iso_date, [])
+            )
+            breaks_accepted = any(
+                _violates_break(session.startMin, session.durationMin, s, d, min_break)
+                for s, d in accepted_by_date.get(iso_date, [])
+            )
+            if breaks_existing or breaks_accepted:
+                _append_warning(
+                    warnings,
+                    seen_warnings,
+                    f"Skipped session on {iso_date} leaving less than {min_break} min break between consecutive sessions.",
+                )
+                continue
 
         if request.maxDailyMinutes is not None:
             current_day_total = daily_minutes.get(iso_date, 0)

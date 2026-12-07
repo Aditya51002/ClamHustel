@@ -346,4 +346,91 @@ describe('Schedules & Study Plan Lifecycle', () => {
       .set('Authorization', `Bearer ${accessToken}`);
     expect(schedulesAfter.body.sessions.length).toBe(0);
   });
+
+  it('runs complete session lifecycle, XP ledger idempotency, miss & reschedule, and accountability summary', async () => {
+    const d1 = futureDate(1);
+    const d2 = futureDate(2);
+
+    const createRes = await request(app)
+      .post('/api/v1/schedules')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ subjectId, title: 'Mathematics', date: d1, startMin: 600, durationMin: 120, goal: 'Calculus' });
+    expect(createRes.statusCode).toBe(201);
+    expect(createRes.body.status).toBe('SCHEDULED');
+    expect(createRes.body.potentialXp).toBe(20);
+    const sessionId = createRes.body._id;
+
+    // Cross-user lifecycle attempt rejected
+    const crossStart = await request(app)
+      .post(`/api/v1/schedules/${sessionId}/start`)
+      .set('Authorization', `Bearer ${otherToken}`)
+      .send({});
+    expect(crossStart.statusCode).toBe(404);
+
+    // Start -> Complete -> Idempotent Complete
+    const startRes = await request(app)
+      .post(`/api/v1/schedules/${sessionId}/start`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({});
+    expect(startRes.statusCode).toBe(200);
+    expect(startRes.body.session.status).toBe('IN_PROGRESS');
+
+    const completeRes = await request(app)
+      .post(`/api/v1/schedules/${sessionId}/complete`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({});
+    expect(completeRes.statusCode).toBe(200);
+    expect(completeRes.body.session.status).toBe('COMPLETED');
+    expect(completeRes.body.xpEarned).toBe(20);
+    expect(completeRes.body.xpAwarded).toBe(true);
+
+    const repeatRes = await request(app)
+      .post(`/api/v1/schedules/${sessionId}/complete`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({});
+    expect(repeatRes.statusCode).toBe(200);
+    expect(repeatRes.body.duplicate).toBe(true);
+
+    const overviewRes = await request(app)
+      .get('/api/v1/progress/overview?days=7')
+      .set('Authorization', `Bearer ${accessToken}`);
+    expect(overviewRes.statusCode).toBe(200);
+    expect(overviewRes.body.xp).toBe(20);
+
+    // Second session -> Miss -> Cannot complete -> Reschedule -> Scheduled again
+    const s2Res = await request(app)
+      .post('/api/v1/schedules')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ subjectId, title: 'Physics', date: d1, startMin: 800, durationMin: 60, goal: 'Mechanics' });
+    const s2Id = s2Res.body._id;
+
+    const missRes = await request(app)
+      .post(`/api/v1/schedules/${s2Id}/miss`)
+      .set('Authorization', `Bearer ${accessToken}`);
+    expect(missRes.statusCode).toBe(200);
+    expect(missRes.body.session.status).toBe('MISSED');
+    expect(missRes.body.session.xpEarned).toBe(0);
+
+    const completeMissed = await request(app)
+      .post(`/api/v1/schedules/${s2Id}/complete`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({});
+    expect(completeMissed.statusCode).toBe(409);
+
+    const rescheduleRes = await request(app)
+      .post(`/api/v1/schedules/${s2Id}/reschedule`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ date: d2, startMin: 600, durationMin: 60 });
+    expect(rescheduleRes.statusCode).toBe(200);
+    expect(rescheduleRes.body.session.status).toBe('SCHEDULED');
+    expect(rescheduleRes.body.session.date).toBe(d2);
+
+    const summaryRes = await request(app)
+      .get(`/api/v1/schedules/accountability/today?date=${d1}`)
+      .set('Authorization', `Bearer ${accessToken}`);
+    expect(summaryRes.statusCode).toBe(200);
+    expect(summaryRes.body.xpEarnedToday).toBe(20);
+    expect(summaryRes.body.completedSessions).toHaveLength(1);
+    expect(summaryRes.body.missedSessions).toHaveLength(0);
+  });
 });

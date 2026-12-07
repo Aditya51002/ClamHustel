@@ -54,7 +54,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.clamhustel.R
 import com.example.clamhustel.core.designsystem.glass.GlassTextField
 import com.example.clamhustel.core.designsystem.glass.PrimaryButton
+import com.example.clamhustel.core.designsystem.glass.LocalDockVisible
 import com.example.clamhustel.core.designsystem.glass.dockContentPadding
+import com.example.clamhustel.core.designsystem.glass.dockOverlayBottomClearance
 import com.example.clamhustel.ui.theme.Glass
 import com.example.clamhustel.ui.theme.GlassShapes
 import com.example.clamhustel.ui.theme.GlassSpacing
@@ -82,6 +84,13 @@ fun SubjectsScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = viewModel::openAddSheet,
+                modifier = Modifier.padding(
+                    bottom = if (LocalDockVisible.current) {
+                        dockOverlayBottomClearance() - GlassSpacing.Space18
+                    } else {
+                        GlassSpacing.Space0
+                    }
+                ),
                 containerColor = Glass.colors.accent,
                 contentColor = Glass.colors.onAccent
             ) {
@@ -100,7 +109,7 @@ fun SubjectsScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(horizontal = GlassSpacing.ScreenHorizontal),
-                    contentPadding = dockContentPadding(hasFab = true)
+                    contentPadding = dockContentPadding(hasFab = true, includeTopBar = false)
                 ) {
                     items(uiState.subjects, key = { it.localId }) { subject ->
                         val subjectColor = Glass.colors.forToken(subject.color)

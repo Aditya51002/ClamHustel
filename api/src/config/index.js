@@ -22,6 +22,7 @@ const envSchema = z.object({
   OVERPASS_API_URL: z.string().url().default('https://overpass-api.de/api/interpreter'),
   BCRYPT_SALT_ROUNDS: z.string().transform(Number).default('10'),
   SUPPORT_CACHE_TTL_MS: z.string().transform(Number).default('86400000'),
+  STUDY_SESSION_MISS_GRACE_MINUTES: z.string().transform(Number).default('60'),
 });
 
 const _env = envSchema.safeParse(process.env);

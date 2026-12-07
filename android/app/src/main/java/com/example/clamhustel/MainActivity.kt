@@ -1,5 +1,6 @@
 package com.example.clamhustel
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,6 +13,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -20,6 +22,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.clamhustel.core.datastore.UserPreferencesManager
 import com.example.clamhustel.core.designsystem.network.ConnectivityMonitor
 import com.example.clamhustel.core.network.TokenManager
+import com.example.clamhustel.feature.study.notifications.StudyReminderConfig
 import com.example.clamhustel.navigation.AppNavHost
 import com.example.clamhustel.navigation.StartupViewModel
 import com.example.clamhustel.ui.theme.AppTheme
@@ -39,11 +42,14 @@ class MainActivity : ComponentActivity() {
     lateinit var tokenManager: TokenManager
 
     private val startupViewModel: StartupViewModel by viewModels()
+    private var notificationNonce = 0
+    private val studyNotificationRequest = mutableStateOf<Triple<String, String, Int>?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
 
+        handleStudyNotificationIntent(intent)
         splashScreen.setKeepOnScreenCondition { startupViewModel.isCheckingSession }
 
         setContent {
@@ -75,10 +81,25 @@ class MainActivity : ComponentActivity() {
                         navController = navController,
                         connectivityMonitor = connectivityMonitor,
                         tokenManager = tokenManager,
-                        startDestination = startupViewModel.startDestination
+                        startDestination = startupViewModel.startDestination,
+                        initialStudyNotification = studyNotificationRequest.value
                     )
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleStudyNotificationIntent(intent)
+    }
+
+    private fun handleStudyNotificationIntent(intent: Intent?) {
+        val sessionKey = intent?.getStringExtra(StudyReminderConfig.MAIN_EXTRA_SESSION_KEY)
+            ?.takeIf { it.isNotBlank() } ?: return
+        val action = intent.getStringExtra(StudyReminderConfig.MAIN_EXTRA_STUDY_ACTION) ?: "open"
+        notificationNonce += 1
+        studyNotificationRequest.value = Triple(sessionKey, action, notificationNonce)
     }
 }

@@ -46,6 +46,7 @@ const studyPlanSchema = new mongoose.Schema({
     preferredSessionMinutes: { type: Number },
     requirements: { type: String },
     includeExistingTasks: { type: Boolean, default: true },
+    taskSelectionMode: { type: String, enum: ['ALL', 'SELECTED', 'NONE'] },
     useLearningProfile: { type: Boolean, default: true },
     includeMoodContext: { type: Boolean, default: false }
   },

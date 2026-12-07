@@ -159,7 +159,7 @@ fun JournalScreen(
             ) { entries ->
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = dockContentPadding(),
+                    contentPadding = dockContentPadding(includeTopBar = false),
                     verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space4)
                 ) {
                     items(entries, key = { it.localId }) { entry ->
