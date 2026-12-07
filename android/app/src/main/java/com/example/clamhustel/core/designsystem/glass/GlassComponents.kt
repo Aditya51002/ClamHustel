@@ -1,10 +1,14 @@
 package com.example.clamhustel.core.designsystem.glass
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,9 +19,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -40,6 +47,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -48,9 +57,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.clamhustel.ui.theme.Glass
 import com.example.clamhustel.ui.theme.GlassShapes
@@ -338,7 +349,13 @@ fun ProgressBar(progress: Float, modifier: Modifier = Modifier) {
     }
 }
 
-data class GlassNavItem(val route: String, val label: String, val icon: ImageVector)
+data class GlassNavItem(
+    val route: String,
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val badgeCount: Int = 0
+)
 
 @Composable
 fun GlassNavDock(
@@ -348,47 +365,124 @@ fun GlassNavDock(
     modifier: Modifier = Modifier
 ) {
     val colors = Glass.colors
+
     Row(
         modifier = modifier
             .navigationBarsPadding()
-            .padding(horizontal = GlassSpacing.DockHorizontal, vertical = GlassSpacing.DockVertical)
+            .padding(
+                horizontal = GlassSpacing.DockHorizontal,
+                vertical = GlassSpacing.DockVertical
+            )
             .fillMaxWidth()
             .height(GlassSpacing.DockHeight)
-            .glassSurface(GlassLevel.Focal, GlassShapes.Pill)
+            .shadow(
+                elevation = 14.dp,
+                shape = GlassShapes.Pill,
+                clip = false
+            )
+            .glassSurface(
+                GlassLevel.Focal,
+                GlassShapes.Pill
+            )
+            .padding(horizontal = 8.dp, vertical = 6.dp)
             .testTag("global_navigation_dock"),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
         items.forEachIndexed { index, item ->
             val selected = index == selectedIndex
+
+            val animatedWidth by animateDpAsState(
+                targetValue = if (selected) 68.dp else 52.dp,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMedium
+                ),
+                label = "dockWidth_${item.route}"
+            )
+
             val tint by animateColorAsState(
-                targetValue = if (selected) colors.accentAlt else colors.textSecondary,
+                targetValue = if (selected) {
+                    colors.accentAlt
+                } else {
+                    colors.textSecondary
+                },
                 animationSpec = tween(180),
                 label = "dockTint"
             )
-            Column(
+
+            val indicatorColor by animateColorAsState(
+                targetValue = if (selected) {
+                    colors.surfaceRaised
+                } else {
+                    Color.Transparent
+                },
+                animationSpec = tween(200),
+                label = "dockIndicator"
+            )
+
+            val indicatorBorder by animateColorAsState(
+                targetValue = if (selected) {
+                    colors.borderFocal
+                } else {
+                    Color.Transparent
+                },
+                animationSpec = tween(200),
+                label = "dockIndicatorBorder"
+            )
+
+            Box(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .heightIn(min = GlassSpacing.ControlTarget)
+                    .width(animatedWidth)
+                    .height(48.dp)
+                    .clip(CircleShape)
+                    .background(indicatorColor, CircleShape)
+                    .border(1.dp, indicatorBorder, CircleShape)
                     .selectable(
                         selected = selected,
                         role = Role.Tab,
                         onClick = { onSelect(index) }
                     )
                     .testTag("global_navigation_item_${item.route}"),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                contentAlignment = Alignment.Center
             ) {
-                Icon(item.icon, contentDescription = null, tint = tint, modifier = Modifier.size(GlassSpacing.IconSize))
-                Text(
-                    item.label,
-                    color = tint,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium,
-                        letterSpacing = 0.2.sp
+                Box(contentAlignment = Alignment.TopEnd) {
+                    Icon(
+                        imageVector = if (selected) {
+                            item.selectedIcon
+                        } else {
+                            item.unselectedIcon
+                        },
+                        contentDescription = item.label,
+                        tint = tint,
+                        modifier = Modifier.size(26.dp)
                     )
-                )
+
+                    if (item.badgeCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .offset(x = 6.dp, y = (-5).dp)
+                                .size(17.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.error),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (item.badgeCount > 9) {
+                                    "9+"
+                                } else {
+                                    item.badgeCount.toString()
+                                },
+                                color = MaterialTheme.colorScheme.onError,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
             }
         }
     }

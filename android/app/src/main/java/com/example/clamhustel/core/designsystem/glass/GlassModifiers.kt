@@ -38,9 +38,15 @@ fun dockContentPadding(
     hasFab: Boolean = false
 ): PaddingValues {
     val layoutDirection = LocalLayoutDirection.current
-    // main_graph Scaffold already reserves bottomBar clearance when GlassNavDock is visible;
-    // only add extra bottom clearance when a screen hosts a FAB or needs modest breathing room.
-    val clearance = if (hasFab) GlassSpacing.DockClearance else GlassSpacing.CardPadding
+    val dockVisible = LocalDockVisible.current
+    // main_graph Scaffold already reserves bottomBar clearance when GlassNavDock is visible,
+    // and standalone Scaffolds already include system navigation bar insets in their scaffoldPadding.
+    // Only add extra bottom space when a FAB needs clearance or a modest scroll cushion is helpful.
+    val clearance = when {
+        hasFab -> GlassSpacing.FabClearance
+        dockVisible -> GlassSpacing.ItemGap
+        else -> GlassSpacing.ItemGap
+    }
     val left = existing.calculateLeftPadding(layoutDirection)
     val right = existing.calculateRightPadding(layoutDirection)
     return PaddingValues(

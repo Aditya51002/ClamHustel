@@ -70,7 +70,11 @@ fun BreathingScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(GlassSpacing.ScreenHorizontal),
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(GlassSpacing.ScreenHorizontal),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {

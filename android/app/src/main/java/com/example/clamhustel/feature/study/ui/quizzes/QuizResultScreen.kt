@@ -47,7 +47,6 @@ fun QuizResultScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .navigationBarsPadding()
                     .padding(GlassSpacing.ScreenHorizontal),
                 verticalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)
             ) {

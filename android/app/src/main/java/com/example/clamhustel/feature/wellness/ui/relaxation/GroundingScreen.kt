@@ -24,7 +24,13 @@ val groundingSteps = listOf(
 fun GroundingScreen(onComplete: () -> Unit) {
     val checkedState = remember { mutableStateMapOf<Int, Boolean>() }
 
-    Column(modifier = Modifier.fillMaxSize().padding(GlassSpacing.ScreenHorizontal)) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(GlassSpacing.ScreenHorizontal)
+    ) {
         Text("5-4-3-2-1 Grounding Technique", style = MaterialTheme.typography.headlineMedium)
         Spacer(modifier = Modifier.height(GlassSpacing.Space8))
         Text("Work through your senses to bring yourself back to the present moment.", style = MaterialTheme.typography.bodyMedium)

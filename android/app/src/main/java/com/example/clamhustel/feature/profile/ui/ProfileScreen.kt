@@ -205,7 +205,6 @@ fun ProfileScreen(
         modifier = Modifier
             .fillMaxSize()
             .padding(scaffoldPadding)
-            .navigationBarsPadding()
             .padding(horizontal = GlassSpacing.ScreenHorizontal),
         contentPadding = dockContentPadding(),
         verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)

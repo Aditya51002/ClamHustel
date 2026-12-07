@@ -14,6 +14,10 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -53,12 +57,37 @@ object AppRoutes {
     const val WellnessSupport = "support"
 }
 
-data class Screen(val route: String, val labelResource: Int, val icon: ImageVector) {
+data class Screen(
+    val route: String,
+    val labelResource: Int,
+    val icon: ImageVector,
+    val unselectedIcon: ImageVector = icon
+) {
     companion object {
-        val Home = Screen(AppRoutes.Home, R.string.nav_home, Icons.Default.Home)
-        val Study = Screen(AppRoutes.Planner, R.string.nav_planner, Icons.Default.DateRange)
-        val Focus = Screen(AppRoutes.Focus, R.string.nav_focus, Icons.Default.CheckCircle)
-        val Wellness = Screen(AppRoutes.Wellness, R.string.nav_wellness, Icons.Default.Favorite)
+        val Home = Screen(
+            AppRoutes.Home,
+            R.string.nav_home,
+            Icons.Default.Home,
+            Icons.Outlined.Home
+        )
+        val Study = Screen(
+            AppRoutes.Planner,
+            R.string.nav_planner,
+            Icons.Default.DateRange,
+            Icons.Outlined.DateRange
+        )
+        val Focus = Screen(
+            AppRoutes.Focus,
+            R.string.nav_focus,
+            Icons.Default.CheckCircle,
+            Icons.Outlined.CheckCircle
+        )
+        val Wellness = Screen(
+            AppRoutes.Wellness,
+            R.string.nav_wellness,
+            Icons.Default.Favorite,
+            Icons.Outlined.FavoriteBorder
+        )
     }
 }
 
@@ -138,5 +167,10 @@ fun shouldShowGlobalDock(mainRoute: String?, nestedRoute: String?): Boolean =
 
 @Composable
 fun glassNavItems(): List<GlassNavItem> = bottomNavItems.map { screen ->
-    GlassNavItem(screen.route, stringResource(screen.labelResource), screen.icon)
+    GlassNavItem(
+        route = screen.route,
+        label = stringResource(screen.labelResource),
+        selectedIcon = screen.icon,
+        unselectedIcon = screen.unselectedIcon
+    )
 }

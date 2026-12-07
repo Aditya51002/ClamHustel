@@ -135,7 +135,7 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    private fun loadUser() {
+    fun loadUser() {
         viewModelScope.launch {
             try {
                 _userState.value = SectionState.Success(mainApiService.getMe().user)

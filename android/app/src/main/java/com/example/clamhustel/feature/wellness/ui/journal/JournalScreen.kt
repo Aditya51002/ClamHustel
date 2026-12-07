@@ -59,7 +59,6 @@ fun JournalScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .imePadding()
                 .padding(horizontal = GlassSpacing.ScreenHorizontal)
         ) {
             TopAppBar(
@@ -100,7 +99,7 @@ fun JournalScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .navigationBarsPadding()
+                    .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
                     .padding(vertical = GlassSpacing.Space8),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically

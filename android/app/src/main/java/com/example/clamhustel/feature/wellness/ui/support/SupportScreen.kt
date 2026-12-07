@@ -49,7 +49,13 @@ fun SupportScreen(
         locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(GlassSpacing.ScreenHorizontal)) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(GlassSpacing.ScreenHorizontal)
+    ) {
         Text("Helplines", style = MaterialTheme.typography.headlineMedium)
         Spacer(modifier = Modifier.height(GlassSpacing.Space8))
 

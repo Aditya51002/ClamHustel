@@ -1,11 +1,11 @@
 package com.example.clamhustel.navigation
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,8 +15,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -33,6 +33,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -54,6 +56,8 @@ import com.example.clamhustel.feature.auth.ui.LoginScreen
 import com.example.clamhustel.feature.auth.ui.RegisterScreen
 import com.example.clamhustel.feature.onboarding.OnboardingScreen
 import com.example.clamhustel.feature.home.ui.HomeScreen
+import com.example.clamhustel.feature.home.ui.HomeViewModel
+import com.example.clamhustel.feature.home.ui.SectionState
 import com.example.clamhustel.feature.study.ui.StudyScreen
 import com.example.clamhustel.feature.focus.ui.FocusScreen
 import com.example.clamhustel.feature.wellness.ui.WellnessMainScreen
@@ -157,8 +161,18 @@ fun AppNavHost(
                 val showDock = shouldShowGlobalDock(mainRoute, nestedRoute)
                 val drawerState = rememberDrawerState(DrawerValue.Closed)
                 val scope = rememberCoroutineScope()
+                val homeViewModel: HomeViewModel = hiltViewModel()
+                val drawerUserState by homeViewModel.userState.collectAsState()
+                val drawerUser = (drawerUserState as? SectionState.Success)?.data
+                var wasInProfile by remember { mutableStateOf(false) }
 
                 LaunchedEffect(mainRoute) {
+                    if (mainRoute == AppRoutes.Profile) {
+                        wasInProfile = true
+                    } else if (wasInProfile) {
+                        wasInProfile = false
+                        homeViewModel.loadUser()
+                    }
                     if (mainRoute != Screen.Study.route &&
                         mainRoute != Screen.Wellness.route &&
                         mainRoute != Screen.Focus.route
@@ -200,66 +214,29 @@ fun AppNavHost(
                     }
                 }
 
-                val drawerItemColors = NavigationDrawerItemDefaults.colors(
-                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    unselectedContainerColor = Color.Transparent,
-                    selectedTextColor = Glass.colors.textPrimary,
-                    unselectedTextColor = Glass.colors.textSecondary,
-                    selectedIconColor = Glass.colors.accentAlt,
-                    unselectedIconColor = Glass.colors.textSecondary
-                )
-
-                val groupedDrawer = remember { drawerDestinations.groupBy { it.category } }
-
                 ModalNavigationDrawer(
                     drawerState = drawerState,
                     gesturesEnabled = showDock,
+                    scrimColor = Glass.colors.canvas.copy(alpha = if (Glass.colors.isDark) 0.65f else 0.42f),
                     drawerContent = {
                         ModalDrawerSheet(
+                            modifier = Modifier
+                                .fillMaxWidth(0.84f)
+                                .widthIn(max = 360.dp),
+                            drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
                             drawerContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                            drawerContentColor = MaterialTheme.colorScheme.onSurface
+                            drawerContentColor = MaterialTheme.colorScheme.onSurface,
+                            windowInsets = WindowInsets(0, 0, 0, 0)
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .verticalScroll(rememberScrollState())
-                                    .navigationBarsPadding()
-                                    .padding(top = GlassSpacing.Space8, bottom = GlassSpacing.SectionGap)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(
-                                        horizontal = GlassSpacing.SectionGap,
-                                        vertical = GlassSpacing.Space8
-                                    )
-                                ) {
-                                    Text(
-                                        text = "CalmWeek",
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = Glass.colors.textPrimary
-                                    )
-                                    Text(
-                                        text = "Study & Wellness",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Glass.colors.textSecondary
-                                    )
+                            CalmWeekDrawerContent(
+                                mainRoute = mainRoute,
+                                nestedRoute = nestedRoute,
+                                user = drawerUser,
+                                onSelectDestination = navigateFromDrawer,
+                                onOpenProfile = {
+                                    navigateFromDrawer(DrawerTarget.MainRoute(AppRoutes.Profile))
                                 }
-                                HorizontalDivider(color = Glass.colors.borderSubtle)
-
-                                DrawerCategory.entries.forEach { category ->
-                                    val entries = groupedDrawer[category].orEmpty()
-                                    if (entries.isNotEmpty()) {
-                                        DrawerSectionLabel(category.title)
-                                        entries.forEach { entry ->
-                                            DrawerNavEntry(
-                                                label = entry.label,
-                                                icon = entry.icon,
-                                                selected = isDrawerDestinationSelected(entry, mainRoute, nestedRoute),
-                                                colors = drawerItemColors,
-                                                onClick = { navigateFromDrawer(entry.target) }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                            )
                         }
                     }
                 ) {
@@ -324,7 +301,10 @@ fun AppNavHost(
                             NavHost(
                                 navController = mainNavController,
                                 startDestination = Screen.Home.route,
-                                modifier = Modifier.padding(mainPadding).fillMaxSize(),
+                                modifier = Modifier
+                                    .padding(mainPadding)
+                                    .consumeWindowInsets(mainPadding)
+                                    .fillMaxSize(),
                                 enterTransition = { fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 28 } },
                                 exitTransition = { fadeOut(tween(160)) },
                                 popEnterTransition = { fadeIn(tween(200)) },
@@ -339,7 +319,7 @@ fun AppNavHost(
                                         onNavigateToStudy = { navigateTopLevel(Screen.Study.route) },
                                         onNavigateToMood = { openWellnessRoute(AppRoutes.WellnessMood) },
                                         onNavigateToInsights = { openWellnessRoute(AppRoutes.WellnessInsights) },
-                                        onNavigateToAssistant = { openWellnessRoute(AppRoutes.WellnessAssistant) }
+                                        viewModel = homeViewModel
                                     )
                                 }
                                 composable(Screen.Study.route) {
@@ -403,52 +383,4 @@ fun AppNavHost(
         }
         }
     }
-}
-
-@Composable
-private fun DrawerSectionLabel(title: String) {
-    Text(
-        text = title.uppercase(),
-        style = MaterialTheme.typography.labelSmall,
-        color = Glass.colors.textTertiary,
-        modifier = Modifier.padding(
-            start = GlassSpacing.SectionGap,
-            end = GlassSpacing.SectionGap,
-            top = GlassSpacing.ItemGap,
-            bottom = GlassSpacing.Space4
-        )
-    )
-}
-
-@Composable
-private fun DrawerNavEntry(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    colors: NavigationDrawerItemColors,
-    onClick: () -> Unit
-) {
-    NavigationDrawerItem(
-        icon = {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(GlassSpacing.IconSize)
-            )
-        },
-        label = {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-            )
-        },
-        selected = selected,
-        onClick = onClick,
-        colors = colors,
-        shape = com.example.clamhustel.ui.theme.GlassShapes.Button,
-        modifier = Modifier
-            .padding(horizontal = GlassSpacing.ItemGap)
-            .heightIn(min = GlassSpacing.ControlTarget)
-    )
 }

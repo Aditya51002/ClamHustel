@@ -152,6 +152,7 @@ object GlassSpacing {
     val SectionGap = 24.dp
     val ItemGap = 12.dp
     val CardPadding = 16.dp
+    val FabClearance = 80.dp
     val DockClearance = 96.dp
     val ControlTarget = 48.dp
     val RowMinHeight = 56.dp
@@ -159,7 +160,7 @@ object GlassSpacing {
     val IconSize = 22.dp
     val RowIconGap = 14.dp
     val DockHorizontal = 24.dp
-    val DockVertical = 12.dp
+    val DockVertical = 8.dp
     val ProgressTrackHeight = 6.dp
 }
 

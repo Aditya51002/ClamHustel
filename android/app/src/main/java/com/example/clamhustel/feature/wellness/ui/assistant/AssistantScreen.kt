@@ -89,9 +89,7 @@ fun AssistantScreen(
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+        modifier = Modifier.fillMaxSize()
     ) {
         TopAppBar(
             title = {
@@ -206,16 +204,18 @@ fun AssistantScreen(
         }
 
         Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(GlassSpacing.Space1, Glass.colors.borderSubtle),
+            modifier = Modifier.fillMaxWidth(),
             color = Glass.colors.surfaceSolid
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = GlassSpacing.ItemGap, vertical = GlassSpacing.Space8),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
-            ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(color = Glass.colors.borderSubtle)
+                Row(
+                    modifier = Modifier
+                        .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+                        .padding(horizontal = GlassSpacing.ItemGap, vertical = GlassSpacing.Space8),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
+                ) {
                 OutlinedTextField(
                     value = uiState.inputText,
                     onValueChange = viewModel::onInputChanged,
@@ -248,6 +248,7 @@ fun AssistantScreen(
                         )
                     }
                 }
+            }
             }
         }
     }

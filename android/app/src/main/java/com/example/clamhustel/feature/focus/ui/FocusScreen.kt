@@ -120,7 +120,7 @@ fun FocusScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(GlassSpacing.ScreenHorizontal)
+                        .padding(horizontal = GlassSpacing.ScreenHorizontal, vertical = GlassSpacing.Space8)
                 ) {
                     if (uiState.isRunning && uiState.isMinimized) {
                         FocalCard(modifier = Modifier.padding(top = GlassSpacing.SectionGap)) {
@@ -191,12 +191,12 @@ fun FocusScreen(
 
                         }
 
-                    Spacer(modifier = Modifier.height(GlassSpacing.ScreenHorizontal))
+                    Spacer(modifier = Modifier.height(GlassSpacing.ItemGap))
 
                     LazyColumn(
                         modifier = Modifier.weight(1f),
                         contentPadding = dockContentPadding(),
-                        verticalArrangement = Arrangement.spacedBy(GlassSpacing.ScreenHorizontal)
+                        verticalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)
                     ) {
                         item {
                             FocalCard {
