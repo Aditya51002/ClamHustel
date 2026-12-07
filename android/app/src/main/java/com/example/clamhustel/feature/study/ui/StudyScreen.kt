@@ -4,7 +4,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -49,26 +51,38 @@ fun StudyScreen(
         }
     }
 
+    val tabRoutes = remember { tabs.map { it.first } }
+
     Column(modifier = Modifier.fillMaxSize()) {
-        PrimaryTabRow(
-            selectedTabIndex = selectedTab,
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface
-        ) {
-            tabs.forEachIndexed { index, (route, title) ->
-                Tab(
-                    selected = selectedTab == index,
-                    onClick = {
-                        studyNavController.navigate(route) {
-                            popUpTo(studyNavController.graph.startDestinationId) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
-                    text = { Text(title) },
-                    selectedContentColor = Glass.colors.accent,
-                    unselectedContentColor = Glass.colors.textSecondary
-                )
+        if (currentRoute == null || currentRoute in tabRoutes) {
+            PrimaryTabRow(
+                selectedTabIndex = selectedTab,
+                containerColor = Color.Transparent,
+                contentColor = Glass.colors.textPrimary,
+                divider = { HorizontalDivider(color = Glass.colors.borderSubtle) }
+            ) {
+                tabs.forEachIndexed { index, (route, title) ->
+                    Tab(
+                        selected = selectedTab == index,
+                        onClick = {
+                            studyNavController.navigate(route) {
+                                popUpTo(studyNavController.graph.startDestinationId) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        text = {
+                            Text(
+                                text = title,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        selectedContentColor = Glass.colors.accent,
+                        unselectedContentColor = Glass.colors.textSecondary
+                    )
+                }
             }
         }
 

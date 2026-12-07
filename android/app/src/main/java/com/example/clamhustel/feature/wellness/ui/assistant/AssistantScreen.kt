@@ -20,6 +20,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.clamhustel.R
+import com.example.clamhustel.core.designsystem.glass.glassOutlinedTextFieldColors
+import com.example.clamhustel.core.designsystem.glass.glassTopAppBarColors
 import com.example.clamhustel.ui.theme.Glass
 import com.example.clamhustel.ui.theme.GlassShapes
 import com.example.clamhustel.ui.theme.GlassSpacing
@@ -108,11 +110,7 @@ fun AssistantScreen(
                     )
                 }
             },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = Glass.colors.canvas,
-                titleContentColor = Glass.colors.textPrimary,
-                navigationIconContentColor = Glass.colors.textPrimary
-            )
+            colors = glassTopAppBarColors()
         )
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -212,7 +210,8 @@ fun AssistantScreen(
                     placeholder = { Text(stringResource(R.string.assistant_placeholder)) },
                     maxLines = 3,
                     enabled = !uiState.isLoading,
-                    shape = GlassShapes.Button
+                    shape = GlassShapes.Button,
+                    colors = glassOutlinedTextFieldColors()
                 )
                 IconButton(
                     onClick = viewModel::sendMessage,

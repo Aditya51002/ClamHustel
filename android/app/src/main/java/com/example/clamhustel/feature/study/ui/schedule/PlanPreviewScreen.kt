@@ -1,7 +1,5 @@
 package com.example.clamhustel.feature.study.ui.schedule
 
-import com.example.clamhustel.ui.theme.GlassSpacing
-import com.example.clamhustel.core.designsystem.glass.dockContentPadding
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -11,10 +9,19 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.clamhustel.R
+import com.example.clamhustel.core.designsystem.glass.GlassLevel
+import com.example.clamhustel.core.designsystem.glass.PrimaryButton
+import com.example.clamhustel.core.designsystem.glass.SecondaryButton
+import com.example.clamhustel.core.designsystem.glass.dockContentPadding
+import com.example.clamhustel.core.designsystem.glass.glassSurface
+import com.example.clamhustel.core.designsystem.glass.glassTopAppBarColors
+import com.example.clamhustel.ui.theme.Glass
+import com.example.clamhustel.ui.theme.GlassShapes
+import com.example.clamhustel.ui.theme.GlassSpacing
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -29,33 +36,34 @@ fun PlanPreviewScreen(
     }
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
-                title = { Text("AI Study Plan Preview") }
+                title = { Text("AI study plan preview") },
+                colors = glassTopAppBarColors()
             )
         },
         bottomBar = {
-            Surface(tonalElevation = GlassSpacing.Space8) {
+            Surface(color = Glass.colors.surfaceSolid) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .navigationBarsPadding()
                         .padding(GlassSpacing.ScreenHorizontal),
-                    horizontalArrangement = Arrangement.spacedBy(GlassSpacing.ScreenHorizontal)
+                    horizontalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)
                 ) {
-                    OutlinedButton(
+                    SecondaryButton(
+                        text = "Regenerate",
                         onClick = viewModel::regenerate,
                         modifier = Modifier.weight(1f),
                         enabled = !uiState.isLoading
-                    ) {
-                        Text("Regenerate")
-                    }
-                    Button(
+                    )
+                    PrimaryButton(
+                        text = "Accept plan",
                         onClick = { viewModel.acceptPreview(onAccepted) },
                         modifier = Modifier.weight(1f),
                         enabled = !uiState.isLoading && uiState.sessions.isNotEmpty()
-                    ) {
-                        Text("Accept Plan")
-                    }
+                    )
                 }
             }
         },
@@ -76,18 +84,23 @@ fun PlanPreviewScreen(
                     Spacer(Modifier.height(GlassSpacing.ItemGap))
                     Text(
                         stringResource(R.string.ai_loading_building_plan),
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Glass.colors.textSecondary
                     )
                 }
             } else if (uiState.sessions.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("No AI sessions generated.", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "No AI sessions generated.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = Glass.colors.textSecondary
+                    )
                 }
             } else {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(GlassSpacing.ScreenHorizontal),
+                        .padding(horizontal = GlassSpacing.ScreenHorizontal),
                     contentPadding = dockContentPadding(),
                     verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
                 ) {
@@ -99,27 +112,30 @@ fun PlanPreviewScreen(
                         val endMinute = endMinTotal % 60
                         val timeStr = String.format("%02d:%02d - %02d:%02d", startHour, startMinute, endHour, endMinute)
 
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(GlassSpacing.ScreenHorizontal),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Date: ${session.date}", style = MaterialTheme.typography.titleSmall)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .glassSurface(GlassLevel.Raised, GlassShapes.Card)
+                                .padding(GlassSpacing.CardPadding),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Date: ${session.date}", style = MaterialTheme.typography.titleSmall, color = Glass.colors.textPrimary)
+                                Spacer(modifier = Modifier.height(GlassSpacing.Space2))
+                                Text("Time: $timeStr", style = MaterialTheme.typography.bodyMedium, color = Glass.colors.textSecondary)
+                                session.goal?.let {
                                     Spacer(modifier = Modifier.height(GlassSpacing.Space2))
-                                    Text("Time: $timeStr", style = MaterialTheme.typography.bodyMedium)
-                                    session.goal?.let {
-                                        Spacer(modifier = Modifier.height(GlassSpacing.Space2))
-                                        Text("Goal: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
+                                    Text("Goal: $it", style = MaterialTheme.typography.bodySmall, color = Glass.colors.textSecondary)
                                 }
+                            }
 
-                                IconButton(onClick = { viewModel.removeSession(index) }) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Remove")
-                                }
+                            IconButton(onClick = { viewModel.removeSession(index) }) {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = "Remove session",
+                                    tint = Glass.colors.textSecondary
+                                )
                             }
                         }
                     }

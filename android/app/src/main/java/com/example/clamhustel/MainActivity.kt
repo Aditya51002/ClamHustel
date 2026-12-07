@@ -19,6 +19,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.navigation.compose.rememberNavController
 import com.example.clamhustel.core.datastore.UserPreferencesManager
 import com.example.clamhustel.core.designsystem.network.ConnectivityMonitor
+import com.example.clamhustel.core.network.TokenManager
 import com.example.clamhustel.navigation.AppNavHost
 import com.example.clamhustel.navigation.StartupViewModel
 import com.example.clamhustel.ui.theme.AppTheme
@@ -33,6 +34,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var userPreferencesManager: UserPreferencesManager
+
+    @Inject
+    lateinit var tokenManager: TokenManager
 
     private val startupViewModel: StartupViewModel by viewModels()
 
@@ -70,6 +74,7 @@ class MainActivity : ComponentActivity() {
                     AppNavHost(
                         navController = navController,
                         connectivityMonitor = connectivityMonitor,
+                        tokenManager = tokenManager,
                         startDestination = startupViewModel.startDestination
                     )
                 }

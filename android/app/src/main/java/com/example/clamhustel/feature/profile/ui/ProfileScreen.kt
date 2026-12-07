@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Person
@@ -18,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -32,6 +34,7 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import com.example.clamhustel.R
 import com.example.clamhustel.core.designsystem.glass.FeatureRow
 import com.example.clamhustel.core.designsystem.glass.dockContentPadding
+import com.example.clamhustel.core.designsystem.glass.glassTopAppBarColors
 import com.example.clamhustel.feature.focus.domain.PermissionHelper
 import com.example.clamhustel.ui.theme.Glass
 import com.example.clamhustel.ui.theme.GlassShapes
@@ -43,6 +46,7 @@ private enum class ProfileSheet { Account, Focus, Appearance, Permissions }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
+    onBack: () -> Unit = {},
     onNavigateToLogin: () -> Unit = {},
     onNavigateToLearningProfile: () -> Unit = {},
     viewModel: ProfileViewModel = hiltViewModel()
@@ -174,9 +178,28 @@ fun ProfileScreen(
         )
     }
 
+    Scaffold(
+        containerColor = Color.Transparent,
+        topBar = {
+            TopAppBar(
+                title = { Text("Profile & Settings") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.back)
+                        )
+                    }
+                },
+                colors = glassTopAppBarColors()
+            )
+        }
+    ) { scaffoldPadding ->
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .padding(scaffoldPadding)
+            .navigationBarsPadding()
             .padding(horizontal = GlassSpacing.ScreenHorizontal),
         contentPadding = dockContentPadding(),
         verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
@@ -339,9 +362,14 @@ fun ProfileScreen(
             }
         }
     }
+    }
 
     if (activeSheet != null) {
-        ModalBottomSheet(onDismissRequest = { activeSheet = null }) {
+        ModalBottomSheet(
+            onDismissRequest = { activeSheet = null },
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

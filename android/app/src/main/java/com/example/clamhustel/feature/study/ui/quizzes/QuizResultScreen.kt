@@ -1,7 +1,5 @@
 package com.example.clamhustel.feature.study.ui.quizzes
 
-import com.example.clamhustel.ui.theme.GlassSpacing
-import com.example.clamhustel.core.designsystem.glass.dockContentPadding
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -9,8 +7,17 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.clamhustel.core.designsystem.glass.FocalCard
+import com.example.clamhustel.core.designsystem.glass.GlassLevel
+import com.example.clamhustel.core.designsystem.glass.PrimaryButton
+import com.example.clamhustel.core.designsystem.glass.dockContentPadding
+import com.example.clamhustel.core.designsystem.glass.glassSurface
+import com.example.clamhustel.core.designsystem.glass.glassTopAppBarColors
+import com.example.clamhustel.ui.theme.Glass
+import com.example.clamhustel.ui.theme.GlassShapes
+import com.example.clamhustel.ui.theme.GlassSpacing
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -22,35 +29,52 @@ fun QuizResultScreen(
     val result = uiState.lastAttemptResult
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(title = { Text("Quiz Results") })
+            TopAppBar(
+                title = { Text("Quiz results") },
+                colors = glassTopAppBarColors()
+            )
         },
         snackbarHost = {}
     ) { padding ->
         if (result == null) {
             Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Text("No result available.", style = MaterialTheme.typography.bodyLarge)
+                Text("No result available.", style = MaterialTheme.typography.bodyLarge, color = Glass.colors.textSecondary)
             }
         } else {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
+                    .navigationBarsPadding()
                     .padding(GlassSpacing.ScreenHorizontal),
-                verticalArrangement = Arrangement.spacedBy(GlassSpacing.ScreenHorizontal)
+                verticalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)
             ) {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                FocalCard {
                     Column(
-                        modifier = Modifier.padding(GlassSpacing.SectionGap),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
                     ) {
-                        Text("Score: ${result.score}%", style = MaterialTheme.typography.headlineMedium)
-                        Text("Correct Answers: ${result.correctCount} / ${result.total}", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "Score: ${result.score}%",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = Glass.colors.textPrimary
+                        )
+                        Text(
+                            "Correct answers: ${result.correctCount} / ${result.total}",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Glass.colors.textSecondary
+                        )
                     }
                 }
 
-                Text("Review Explanations", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Review explanations",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Glass.colors.textPrimary
+                )
 
                 LazyColumn(
                     modifier = Modifier.weight(1f),
@@ -58,25 +82,36 @@ fun QuizResultScreen(
                     verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
                 ) {
                     itemsIndexed(result.questionsWithExplanations) { index, q ->
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier.padding(GlassSpacing.ScreenHorizontal),
-                                verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
-                            ) {
-                                Text("Q${index + 1}: ${q.text}", style = MaterialTheme.typography.titleSmall)
-                                Text("Correct Option: ${('A' + q.correctIndex)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                                Text("Explanation: ${q.explanation}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .glassSurface(GlassLevel.Quiet, GlassShapes.Card)
+                                .padding(GlassSpacing.CardPadding),
+                            verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
+                        ) {
+                            Text(
+                                "Q${index + 1}: ${q.text}",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = Glass.colors.textPrimary
+                            )
+                            Text(
+                                "Correct option: ${('A' + q.correctIndex)}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Glass.colors.accentAlt
+                            )
+                            Text(
+                                "Explanation: ${q.explanation}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Glass.colors.textSecondary
+                            )
                         }
                     }
                 }
 
-                Button(
-                    onClick = onDone,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Done")
-                }
+                PrimaryButton(
+                    text = "Done",
+                    onClick = onDone
+                )
             }
         }
     }

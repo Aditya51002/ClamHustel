@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.clamhustel.R
@@ -52,7 +53,7 @@ fun QuizzesScreen(
         (it.remoteId ?: it.localId.toString()) == uiState.selectedSubjectId
     }
 
-    Scaffold { padding ->
+    Scaffold(containerColor = Color.Transparent) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxWidth().padding(padding).padding(horizontal = GlassSpacing.ScreenHorizontal),
             contentPadding = dockContentPadding()

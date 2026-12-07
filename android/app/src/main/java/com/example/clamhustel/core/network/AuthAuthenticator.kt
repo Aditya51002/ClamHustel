@@ -18,14 +18,22 @@ class AuthAuthenticator @Inject constructor(
 ) : Authenticator {
 
     override fun authenticate(route: Route?, response: Response): Request? {
-        val refreshToken = tokenManager.getRefreshToken() ?: return null
+        if (response.request.url.encodedPath.contains("/auth/")) {
+            return null
+        }
+
+        val refreshToken = tokenManager.getRefreshToken()
+        if (refreshToken.isNullOrEmpty()) {
+            tokenManager.notifySessionExpired()
+            return null
+        }
 
         synchronized(this) {
             val currentToken = tokenManager.getAccessToken()
 
             // If the request token is different from the stored token, it might have been refreshed already
             val requestToken = response.request.header("Authorization")?.removePrefix("Bearer ")
-            if (requestToken != null && requestToken != currentToken) {
+            if (requestToken != null && requestToken != currentToken && !currentToken.isNullOrEmpty()) {
                 return response.request.newBuilder()
                     .header("Authorization", "Bearer $currentToken")
                     .build()
@@ -45,11 +53,11 @@ class AuthAuthenticator @Inject constructor(
                             .header("Authorization", "Bearer ${body.accessToken}")
                             .build()
                     } else {
-                        tokenManager.clearTokens()
+                        tokenManager.notifySessionExpired()
                         null
                     }
                 } catch (e: Exception) {
-                    tokenManager.clearTokens()
+                    tokenManager.notifySessionExpired()
                     null
                 }
             }

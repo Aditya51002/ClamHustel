@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -78,6 +79,7 @@ fun PlanScreen(
     val sessionDeletedMessage = stringResource(R.string.study_session_deleted)
 
     Scaffold(
+        containerColor = Color.Transparent,
         floatingActionButton = {
             if (uiState.sessions.isNotEmpty()) {
                 FloatingActionButton(
@@ -244,7 +246,11 @@ fun PlanScreen(
         }
 
         if (uiState.isAddSheetOpen) {
-            ModalBottomSheet(onDismissRequest = viewModel::closeAddSheet) {
+            ModalBottomSheet(
+                onDismissRequest = viewModel::closeAddSheet,
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(GlassSpacing.SectionGap).navigationBarsPadding(),
                     verticalArrangement = Arrangement.spacedBy(GlassSpacing.ScreenHorizontal)

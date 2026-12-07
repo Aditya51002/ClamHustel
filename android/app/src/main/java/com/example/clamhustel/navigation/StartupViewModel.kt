@@ -46,7 +46,11 @@ class StartupViewModel @Inject constructor(
                             startDestination = "main_graph"
                         }
                         is Result.Error -> {
-                            startDestination = "onboarding"
+                            startDestination = if (tokenManager.getAccessToken().isNullOrBlank()) {
+                                "auth_graph"
+                            } else {
+                                "onboarding"
+                            }
                         }
                     }
                 }

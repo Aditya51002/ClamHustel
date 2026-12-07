@@ -1,13 +1,23 @@
 package com.example.clamhustel.feature.study.ui.quizzes
 
-import com.example.clamhustel.ui.theme.GlassSpacing
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.clamhustel.core.designsystem.glass.GlassLevel
+import com.example.clamhustel.core.designsystem.glass.PrimaryButton
+import com.example.clamhustel.core.designsystem.glass.ProgressBar
+import com.example.clamhustel.core.designsystem.glass.SecondaryButton
+import com.example.clamhustel.core.designsystem.glass.glassSurface
+import com.example.clamhustel.core.designsystem.glass.glassTopAppBarColors
+import com.example.clamhustel.ui.theme.Glass
+import com.example.clamhustel.ui.theme.GlassShapes
+import com.example.clamhustel.ui.theme.GlassSpacing
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -19,16 +29,18 @@ fun QuizPlayerScreen(
     val quiz = uiState.currentQuiz
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
-                title = { Text("Quiz: ${quiz?.topic ?: "Session"}") }
+                title = { Text("Quiz: ${quiz?.topic ?: "Session"}") },
+                colors = glassTopAppBarColors()
             )
         },
         snackbarHost = {}
     ) { padding ->
         if (quiz == null || quiz.questions.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Text("No active quiz.", style = MaterialTheme.typography.bodyLarge)
+                Text("No active quiz.", style = MaterialTheme.typography.bodyLarge, color = Glass.colors.textSecondary)
             }
         } else {
             val qIndex = uiState.currentQuestionIndex
@@ -40,66 +52,82 @@ fun QuizPlayerScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(GlassSpacing.SectionGap),
+                    .navigationBarsPadding()
+                    .padding(GlassSpacing.ScreenHorizontal),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(GlassSpacing.ScreenHorizontal)) {
-                    // Progress bar
-                    LinearProgressIndicator(
-                        progress = { (qIndex + 1).toFloat() / total },
+                Column(verticalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)) {
+                    ProgressBar(
+                        progress = (qIndex + 1).toFloat() / total,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Text("Question ${qIndex + 1} of $total", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "Question ${qIndex + 1} of $total",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Glass.colors.textSecondary
+                    )
 
-                    Text(question.text, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        question.text,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Glass.colors.textPrimary
+                    )
 
                     question.options.forEachIndexed { optIdx, option ->
-                        Card(
-                            onClick = { viewModel.selectAnswer(qIndex, optIdx) },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (selectedOption == optIdx) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
-                            )
+                        val selected = selectedOption == optIdx
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = GlassSpacing.RowMinHeight)
+                                .glassSurface(
+                                    level = if (selected) GlassLevel.Focal else GlassLevel.Quiet,
+                                    shape = GlassShapes.Card
+                                )
+                                .selectable(
+                                    selected = selected,
+                                    role = Role.RadioButton,
+                                    onClick = { viewModel.selectAnswer(qIndex, optIdx) }
+                                )
+                                .padding(horizontal = GlassSpacing.CardPadding, vertical = GlassSpacing.ItemGap),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)
                         ) {
+                            RadioButton(selected = selected, onClick = null)
                             Text(
                                 text = "${('A' + optIdx)}. $option",
-                                modifier = Modifier.padding(GlassSpacing.ScreenHorizontal),
-                                style = MaterialTheme.typography.bodyLarge
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = Glass.colors.textPrimary
                             )
                         }
                     }
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    modifier = Modifier.fillMaxWidth().padding(top = GlassSpacing.ItemGap),
+                    horizontalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)
                 ) {
                     if (qIndex > 0) {
-                        OutlinedButton(onClick = viewModel::previousQuestion) {
-                            Text("Previous")
-                        }
-                    } else {
-                        Spacer(modifier = Modifier.width(GlassSpacing.Space1))
+                        SecondaryButton(
+                            text = "Previous",
+                            onClick = viewModel::previousQuestion,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
 
                     if (qIndex < total - 1) {
-                        Button(
+                        PrimaryButton(
+                            text = "Next",
                             onClick = viewModel::nextQuestion,
-                            enabled = selectedOption != null
-                        ) {
-                            Text("Next")
-                        }
+                            enabled = selectedOption != null,
+                            modifier = Modifier.weight(1f)
+                        )
                     } else {
-                        Button(
+                        PrimaryButton(
+                            text = if (uiState.isGenerating) "Submitting..." else "Submit quiz",
                             onClick = { viewModel.submitQuiz(onFinished) },
-                            enabled = selectedOption != null && !uiState.isGenerating
-                        ) {
-                            if (uiState.isGenerating) {
-                                CircularProgressIndicator(modifier = Modifier.size(GlassSpacing.Space20), strokeWidth = GlassSpacing.Space2)
-                            } else {
-                                Text("Submit Quiz")
-                            }
-                        }
+                            enabled = selectedOption != null && !uiState.isGenerating,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }

@@ -14,7 +14,7 @@ val localPropertiesFile = rootProject.file("local.properties")
 if (localPropertiesFile.exists()) {
     localProperties.load(localPropertiesFile.inputStream())
 }
-val apiBaseUrl = localProperties.getProperty("api.baseUrl", "\"http://10.0.2.2:3000\"")
+val apiBaseUrl = localProperties.getProperty("api.baseUrl", "\"https://clamhustle-api.onrender.com/\"")
 
 android {
     namespace = "com.example.clamhustel"

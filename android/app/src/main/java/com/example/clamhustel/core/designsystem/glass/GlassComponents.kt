@@ -1,7 +1,9 @@
 package com.example.clamhustel.core.designsystem.glass
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,24 +18,40 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextFieldColors
+import androidx.compose.material3.TopAppBarColors
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.testTag
-import androidx.compose.material3.Icon
 import com.example.clamhustel.ui.theme.Glass
 import com.example.clamhustel.ui.theme.GlassShapes
 import com.example.clamhustel.ui.theme.GlassSpacing
@@ -79,16 +97,195 @@ fun PrimaryButton(
 }
 
 @Composable
-fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun SecondaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    val colors = Glass.colors
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().heightIn(min = GlassSpacing.ControlTarget).glassSurface(
-            GlassLevel.Quiet,
-            GlassShapes.Button
+        enabled = enabled,
+        modifier = modifier.fillMaxWidth().heightIn(min = GlassSpacing.ControlTarget),
+        shape = GlassShapes.Button,
+        border = BorderStroke(
+            GlassSpacing.Space1,
+            if (enabled) colors.borderFocal else colors.borderSubtle
         ),
-        shape = GlassShapes.Button
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = colors.surfaceQuiet,
+            contentColor = colors.textPrimary,
+            disabledContainerColor = colors.surfaceQuiet,
+            disabledContentColor = colors.textTertiary
+        )
     ) {
-        Text(text, color = Glass.colors.textPrimary, style = MaterialTheme.typography.labelLarge)
+        Text(text, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+@Composable
+fun glassOutlinedTextFieldColors(): TextFieldColors {
+    val colors = Glass.colors
+    return OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = colors.accent,
+        unfocusedBorderColor = colors.borderFocal,
+        focusedLabelColor = colors.accent,
+        unfocusedLabelColor = colors.textSecondary,
+        focusedTextColor = colors.textPrimary,
+        unfocusedTextColor = colors.textPrimary,
+        cursorColor = colors.accent,
+        errorBorderColor = MaterialTheme.colorScheme.error,
+        errorLabelColor = MaterialTheme.colorScheme.error,
+        errorCursorColor = MaterialTheme.colorScheme.error
+    )
+}
+
+@Composable
+fun GlassTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    supportingText: String? = null,
+    isError: Boolean = false,
+    singleLine: Boolean = true,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        supportingText = supportingText?.let { { Text(it) } },
+        isError = isError,
+        singleLine = singleLine,
+        keyboardOptions = keyboardOptions,
+        shape = GlassShapes.Button,
+        colors = glassOutlinedTextFieldColors(),
+        modifier = modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+fun GlassPasswordField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    supportingText: String? = null,
+    isError: Boolean = false
+) {
+    var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    val stateLabel = if (passwordVisible) "Password visible" else "Password hidden"
+    val toggleLabel = if (passwordVisible) "Hide" else "Show"
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        supportingText = supportingText?.let { { Text(it) } },
+        isError = isError,
+        singleLine = true,
+        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+        trailingIcon = {
+            TextButton(
+                onClick = { passwordVisible = !passwordVisible },
+                modifier = Modifier.semantics {
+                    contentDescription = "$toggleLabel password"
+                    stateDescription = stateLabel
+                }
+            ) {
+                Text(toggleLabel, style = MaterialTheme.typography.labelMedium)
+            }
+        },
+        shape = GlassShapes.Button,
+        colors = glassOutlinedTextFieldColors(),
+        modifier = modifier.fillMaxWidth()
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun glassTopAppBarColors(): TopAppBarColors {
+    val colors = Glass.colors
+    return TopAppBarDefaults.topAppBarColors(
+        containerColor = colors.canvas,
+        scrolledContainerColor = colors.surfaceSolid,
+        titleContentColor = colors.textPrimary,
+        navigationIconContentColor = colors.textPrimary,
+        actionIconContentColor = colors.textSecondary
+    )
+}
+
+@Composable
+fun SectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    val colors = Glass.colors
+    Column(modifier = modifier.fillMaxWidth()) {
+        HorizontalDivider(color = colors.borderSubtle)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = GlassSpacing.ItemGap),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.textPrimary
+            )
+            if (actionLabel != null && onAction != null) {
+                TextButton(onClick = onAction) {
+                    Text(actionLabel, color = colors.accentAlt)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun EmptyState(
+    title: String,
+    message: String,
+    modifier: Modifier = Modifier,
+    primaryActionLabel: String? = null,
+    onPrimaryAction: (() -> Unit)? = null,
+    secondaryActionLabel: String? = null,
+    onSecondaryAction: (() -> Unit)? = null
+) {
+    val colors = Glass.colors
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(GlassSpacing.SectionGap),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            color = colors.textPrimary
+        )
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textSecondary
+        )
+        if (primaryActionLabel != null && onPrimaryAction != null) {
+            PrimaryButton(
+                text = primaryActionLabel,
+                onClick = onPrimaryAction
+            )
+        }
+        if (secondaryActionLabel != null && onSecondaryAction != null) {
+            TextButton(onClick = onSecondaryAction) {
+                Text(secondaryActionLabel, color = colors.accentAlt)
+            }
+        }
     }
 }
 
@@ -126,12 +323,16 @@ fun FeatureRow(title: String, subtitle: String, icon: ImageVector, onClick: () -
 @Composable
 fun ProgressBar(progress: Float, modifier: Modifier = Modifier) {
     val colors = Glass.colors
-    val clampedProgress = progress.coerceIn(0f, 1f)
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = tween(300),
+        label = "progress"
+    )
     Box(modifier.height(GlassSpacing.ProgressTrackHeight).background(colors.borderSubtle, GlassShapes.Pill)) {
         Box(
             Modifier
                 .fillMaxHeight()
-                .fillMaxWidth(clampedProgress)
+                .fillMaxWidth(animatedProgress)
                 .background(Brush.horizontalGradient(listOf(colors.accent, colors.accentAlt)), GlassShapes.Pill)
         )
     }

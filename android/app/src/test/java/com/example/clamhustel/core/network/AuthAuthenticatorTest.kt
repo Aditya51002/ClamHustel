@@ -58,7 +58,7 @@ class AuthAuthenticatorTest {
         val authResponse = retrofit2.Response.success(
             AuthResponse("new_access", "new_refresh", UserDto("1", "Test", "t@t.com", "UTC"))
         )
-        every { authApiService.refreshSync(any()) } returns authResponse
+        coEvery { authApiService.refreshSync(any()) } returns authResponse
 
         val request = Request.Builder()
             .url("http://test.com")

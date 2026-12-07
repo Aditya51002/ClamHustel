@@ -10,7 +10,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -18,6 +20,11 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.clamhustel.R
 import com.example.clamhustel.core.designsystem.glass.FeatureRow
+import com.example.clamhustel.core.designsystem.glass.FocalCard
+import com.example.clamhustel.core.designsystem.glass.PrimaryButton
+import com.example.clamhustel.core.designsystem.glass.SectionHeader
+import com.example.clamhustel.core.designsystem.glass.dockContentPadding
+import com.example.clamhustel.ui.theme.Glass
 import com.example.clamhustel.feature.wellness.ui.assistant.AssistantScreen
 import com.example.clamhustel.feature.wellness.ui.assistant.AssistantViewModel
 import com.example.clamhustel.feature.wellness.ui.insights.InsightsScreen
@@ -93,8 +100,14 @@ fun WellnessMainScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         if (currentRoute in tabRoutes) {
-            ScrollableTabRow(selectedTabIndex = selectedTab) {
-                tabs.forEachIndexed { index, (route, title, icon) ->
+            PrimaryScrollableTabRow(
+                selectedTabIndex = selectedTab,
+                containerColor = Color.Transparent,
+                contentColor = Glass.colors.textPrimary,
+                edgePadding = GlassSpacing.ScreenHorizontal,
+                divider = { HorizontalDivider(color = Glass.colors.borderSubtle) }
+            ) {
+                tabs.forEachIndexed { index, (route, title, _) ->
                     Tab(
                         selected = selectedTab == index,
                         onClick = {
@@ -105,8 +118,16 @@ fun WellnessMainScreen(
                                 restoreState = true
                             }
                         },
-                        icon = { Icon(icon, contentDescription = title) },
-                        text = { Text(title) }
+                        text = {
+                            Text(
+                                text = title,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        selectedContentColor = Glass.colors.accent,
+                        unselectedContentColor = Glass.colors.textSecondary
                     )
                 }
             }
@@ -121,56 +142,53 @@ fun WellnessMainScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(GlassSpacing.ScreenHorizontal)
                         .verticalScroll(rememberScrollState())
+                        .padding(dockContentPadding())
+                        .padding(horizontal = GlassSpacing.ScreenHorizontal, vertical = GlassSpacing.ItemGap),
+                    verticalArrangement = Arrangement.spacedBy(GlassSpacing.SectionGap)
                 ) {
-                    Text(
-                        stringResource(R.string.wellness_landing_title),
-                        style = MaterialTheme.typography.headlineMedium
-                    )
-                    Spacer(Modifier.height(GlassSpacing.ItemGap))
-                    FeatureRow(
-                        title = stringResource(R.string.wellness_talk_to_assistant),
-                        subtitle = stringResource(R.string.wellness_talk_to_assistant_subtitle),
-                        icon = Icons.Default.Star,
-                        onClick = { wellnessNavController.navigate("wellness/assistant") }
-                    )
-                    FeatureRow(
-                        title = stringResource(R.string.wellness_tab_mood),
-                        subtitle = stringResource(R.string.wellness_mood_subtitle),
-                        icon = Icons.Default.Face,
-                        onClick = {
-                            selectedTab = 1
-                            wellnessNavController.navigate("mood")
-                        }
-                    )
-                    FeatureRow(
-                        title = stringResource(R.string.wellness_tab_journal),
-                        subtitle = stringResource(R.string.wellness_journal_subtitle),
-                        icon = Icons.Default.Edit,
-                        onClick = {
-                            selectedTab = 2
-                            wellnessNavController.navigate("journal")
-                        }
-                    )
-                    FeatureRow(
-                        title = stringResource(R.string.wellness_tab_insights),
-                        subtitle = stringResource(R.string.wellness_insights_subtitle),
-                        icon = Icons.Default.Info,
-                        onClick = {
-                            selectedTab = 3
-                            wellnessNavController.navigate("insights")
-                        }
-                    )
-                    FeatureRow(
-                        title = stringResource(R.string.wellness_tab_tools),
-                        subtitle = stringResource(R.string.wellness_tools_subtitle),
-                        icon = Icons.Default.Build,
-                        onClick = {
-                            selectedTab = 4
-                            wellnessNavController.navigate("tools")
-                        }
-                    )
+                    FocalCard {
+                        Text(
+                            text = stringResource(R.string.wellness_talk_to_assistant),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = Glass.colors.textPrimary
+                        )
+                        Spacer(Modifier.height(GlassSpacing.Space4))
+                        Text(
+                            text = stringResource(R.string.wellness_talk_to_assistant_subtitle),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Glass.colors.textSecondary
+                        )
+                        Spacer(Modifier.height(GlassSpacing.ItemGap))
+                        PrimaryButton(
+                            text = "Open Study Assistant",
+                            onClick = { wellnessNavController.navigate("wellness/assistant") }
+                        )
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space4)) {
+                        SectionHeader(title = "Quick calm tools")
+                        FeatureRow(
+                            title = stringResource(R.string.wellness_tool_breathing),
+                            subtitle = stringResource(R.string.wellness_tool_breathing_subtitle),
+                            icon = Icons.Default.Favorite
+                        ) { wellnessNavController.navigate("breathing") }
+                        FeatureRow(
+                            title = stringResource(R.string.wellness_tool_grounding),
+                            subtitle = stringResource(R.string.wellness_tool_grounding_subtitle),
+                            icon = Icons.Default.Place
+                        ) { wellnessNavController.navigate("grounding") }
+                        FeatureRow(
+                            title = stringResource(R.string.wellness_tool_stress),
+                            subtitle = stringResource(R.string.wellness_tool_stress_subtitle),
+                            icon = Icons.Default.CheckCircle
+                        ) { wellnessNavController.navigate("stress") }
+                        FeatureRow(
+                            title = stringResource(R.string.wellness_tool_support),
+                            subtitle = stringResource(R.string.wellness_tool_support_subtitle),
+                            icon = Icons.Default.Phone
+                        ) { wellnessNavController.navigate("support") }
+                    }
                 }
             }
             composable("wellness/assistant") {
@@ -204,8 +222,9 @@ fun WellnessMainScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(GlassSpacing.ScreenHorizontal)
                         .verticalScroll(rememberScrollState())
+                        .padding(dockContentPadding())
+                        .padding(horizontal = GlassSpacing.ScreenHorizontal, vertical = GlassSpacing.ItemGap)
                 ) {
                     Text(stringResource(R.string.wellness_tools_title), style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(GlassSpacing.ItemGap))

@@ -36,6 +36,7 @@ import com.example.clamhustel.core.designsystem.glass.FeatureRow
 import com.example.clamhustel.core.designsystem.glass.FocalCard
 import com.example.clamhustel.core.designsystem.glass.PrimaryButton
 import com.example.clamhustel.core.designsystem.glass.ProgressBar
+import com.example.clamhustel.core.designsystem.glass.SectionHeader
 import com.example.clamhustel.core.designsystem.glass.dockContentPadding
 import com.example.clamhustel.core.network.StudySessionDto
 import com.example.clamhustel.core.network.TaskDto
@@ -56,6 +57,7 @@ fun HomeScreen(
     onNavigateToStudy: () -> Unit = {},
     onNavigateToMood: () -> Unit = {},
     onNavigateToInsights: () -> Unit = {},
+    onNavigateToAssistant: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val overviewState by viewModel.overviewState.collectAsState()
@@ -132,9 +134,11 @@ fun HomeScreen(
             } else null
 
             FocalCard {
+                val hasUpcoming = nextSession != null || nextTask != null
                 when (val state = scheduleTasksState) {
                     is SectionState.Loading -> {
                         Text(stringResource(R.string.home_next_up), style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(GlassSpacing.Space8))
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
                     is SectionState.Error -> {
@@ -143,12 +147,12 @@ fun HomeScreen(
                     }
                     is SectionState.Success -> when {
                         nextSession != null -> {
-                            Text(stringResource(R.string.home_next_session), style = MaterialTheme.typography.labelLarge, color = Glass.colors.accentMuted)
+                            Text(stringResource(R.string.home_next_session), style = MaterialTheme.typography.labelLarge, color = Glass.colors.accentAlt)
                             Spacer(Modifier.height(GlassSpacing.Space4))
                             Text(
                                 sessionTitle(nextSession, data.tasks),
                                 style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.SemiBold
+                                color = Glass.colors.textPrimary
                             )
                             Text(
                                 sessionSubtitle(nextSession),
@@ -157,9 +161,9 @@ fun HomeScreen(
                             )
                         }
                         nextTask != null -> {
-                            Text(stringResource(R.string.home_next_task), style = MaterialTheme.typography.labelLarge, color = Glass.colors.accentMuted)
+                            Text(stringResource(R.string.home_next_task), style = MaterialTheme.typography.labelLarge, color = Glass.colors.accentAlt)
                             Spacer(Modifier.height(GlassSpacing.Space4))
-                            Text(nextTask.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                            Text(nextTask.title, style = MaterialTheme.typography.titleLarge, color = Glass.colors.textPrimary)
                             Text(
                                 stringResource(R.string.home_task_estimate_format, nextTask.estimatedMin),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -167,24 +171,27 @@ fun HomeScreen(
                             )
                         }
                         else -> {
-                            Text(stringResource(R.string.home_plan_day_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.home_plan_day_title), style = MaterialTheme.typography.titleLarge, color = Glass.colors.textPrimary)
+                            Spacer(Modifier.height(GlassSpacing.Space4))
                             Text(stringResource(R.string.home_plan_day_message), style = MaterialTheme.typography.bodyMedium, color = Glass.colors.textSecondary)
-                            TextButton(onClick = onPlanWithAi) {
-                                Text(stringResource(R.string.home_plan_with_ai))
-                            }
                         }
                     }
                 }
                 Spacer(Modifier.height(GlassSpacing.ItemGap))
                 PrimaryButton(
-                    text = stringResource(R.string.home_start_focus),
-                    onClick = onStartFocus
+                    text = if (hasUpcoming) {
+                        stringResource(R.string.home_start_focus)
+                    } else {
+                        stringResource(R.string.home_plan_with_ai)
+                    },
+                    onClick = if (hasUpcoming) onStartFocus else onPlanWithAi
                 )
             }
         }
 
         item {
-            SectionHeading(stringResource(R.string.home_daily_goal))
+            SectionHeader(stringResource(R.string.home_daily_goal))
+            Spacer(Modifier.height(GlassSpacing.Space8))
             when (val state = dailyGoalState) {
                 is SectionState.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 is SectionState.Error -> ErrorRow(state.message, viewModel::loadDailyGoal)
@@ -204,7 +211,11 @@ fun HomeScreen(
         }
 
         item {
-            SectionHeading(stringResource(R.string.home_today_list))
+            SectionHeader(
+                title = stringResource(R.string.home_today_list),
+                actionLabel = "Planner",
+                onAction = onNavigateToStudy
+            )
             when (val state = scheduleTasksState) {
                 is SectionState.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 is SectionState.Error -> ErrorRow(state.message, viewModel::loadScheduleTasks)
@@ -244,7 +255,7 @@ fun HomeScreen(
         }
 
         item {
-            SectionHeading(stringResource(R.string.home_mood_title))
+            SectionHeader(stringResource(R.string.home_mood_title))
             when (val state = wellnessState) {
                 is SectionState.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 is SectionState.Error -> ErrorRow(state.message, viewModel::loadWellness)
@@ -267,10 +278,16 @@ fun HomeScreen(
                     )
                 }
             }
+            FeatureRow(
+                title = stringResource(R.string.wellness_talk_to_assistant),
+                subtitle = stringResource(R.string.wellness_talk_to_assistant_subtitle),
+                icon = Icons.Default.Star,
+                onClick = onNavigateToAssistant
+            )
         }
 
         item {
-            SectionHeading(stringResource(R.string.home_ai_tip_title))
+            SectionHeader(stringResource(R.string.home_ai_tip_title))
             when (val state = insightsState) {
                 is SectionState.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 is SectionState.Error -> ErrorRow(state.message, viewModel::loadInsights)
@@ -288,7 +305,7 @@ fun HomeScreen(
         }
 
         item {
-            SectionHeading(stringResource(R.string.home_your_progress))
+            SectionHeader(stringResource(R.string.home_your_progress))
             FeatureRow(
                 title = stringResource(R.string.progress),
                 subtitle = stringResource(R.string.home_progress_subtitle),
@@ -321,14 +338,6 @@ private fun QuietBadge(text: String, icon: androidx.compose.ui.graphics.vector.I
             )
             Text(text, style = MaterialTheme.typography.labelSmall, color = Glass.colors.textPrimary)
         }
-    }
-}
-
-@Composable
-private fun SectionHeading(title: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(GlassSpacing.ItemGap)) {
-        HorizontalDivider(color = Glass.colors.borderSubtle)
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     }
 }
 

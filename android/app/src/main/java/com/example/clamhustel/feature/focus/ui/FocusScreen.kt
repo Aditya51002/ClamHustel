@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.automirrored.filled.List
@@ -43,6 +44,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.clamhustel.core.network.FocusSessionResponse
 import com.example.clamhustel.core.designsystem.glass.FocalCard
+import com.example.clamhustel.core.designsystem.glass.GlassTextField
 import com.example.clamhustel.core.designsystem.glass.PrimaryButton
 import com.example.clamhustel.core.designsystem.glass.ambientGlow
 import com.example.clamhustel.feature.focus.domain.PermissionHelper
@@ -51,7 +53,7 @@ import com.example.clamhustel.R
 import com.example.clamhustel.ui.theme.Glass
 import com.example.clamhustel.ui.theme.GlassShapes
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FocusScreen(
     viewModel: FocusViewModel = hiltViewModel(),
@@ -93,11 +95,12 @@ fun FocusScreen(
         }
     }
 
+    val isImmersiveFocus = uiState.showResultScreen || (uiState.isRunning && !uiState.isMinimized)
     val focusContent: @Composable () -> Unit = {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(backgroundColor)
+                .background(if (isImmersiveFocus) backgroundColor else Color.Transparent)
         ) {
         when {
             uiState.showResultScreen -> {
@@ -149,6 +152,11 @@ fun FocusScreen(
                             )
                         }
                     } else {
+                    val presetMinutes = listOf(15, 25, 45, 60)
+                    val isPresetSelected = presetMinutes.any {
+                        uiState.selectedDurationMinutes == it && uiState.customDurationInput == it.toString()
+                    }
+                    var customExpanded by remember(isPresetSelected) { mutableStateOf(!isPresetSelected) }
                     val customMinutes = uiState.customDurationInput.toIntOrNull()
                     val invalidDuration = customMinutes == null || customMinutes <= 0 ||
                         customMinutes > Int.MAX_VALUE / 60
@@ -196,42 +204,48 @@ fun FocusScreen(
                     ) {
                         item {
                             FocalCard {
-                                    Text(stringResource(R.string.focus_duration), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    Text(stringResource(R.string.focus_duration), style = MaterialTheme.typography.titleMedium, color = Glass.colors.textPrimary)
                                     Spacer(modifier = Modifier.height(GlassSpacing.Space8))
-                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)) {
-                                        listOf(15, 25, 45, 60).forEach { min ->
-                                            item {
-                                                FilterChip(
-                                                    selected = uiState.selectedDurationMinutes == min &&
-                                                        uiState.customDurationInput == min.toString(),
-                                                    onClick = { viewModel.selectDuration(min) },
-                                                    label = { Text(stringResource(R.string.focus_minutes_short, min)) }
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(GlassSpacing.Space8))
-                                    OutlinedTextField(
-                                        value = uiState.customDurationInput,
-                                        onValueChange = { viewModel.updateCustomDuration(it) },
-                                        label = { Text(stringResource(R.string.custom_duration_min)) },
+                                    FlowRow(
                                         modifier = Modifier.fillMaxWidth(),
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                        isError = invalidDuration,
-                                        supportingText = if (invalidDuration) {
-                                            { Text(stringResource(R.string.focus_duration_invalid)) }
-                                        } else null,
-                                        shape = GlassShapes.Button
-                                    )
+                                        horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space8),
+                                        verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space4)
+                                    ) {
+                                        presetMinutes.forEach { min ->
+                                            val selected = uiState.selectedDurationMinutes == min &&
+                                                uiState.customDurationInput == min.toString() && !customExpanded
+                                            FilterChip(
+                                                selected = selected,
+                                                onClick = {
+                                                    customExpanded = false
+                                                    viewModel.selectDuration(min)
+                                                },
+                                                label = { Text(stringResource(R.string.focus_minutes_short, min)) }
+                                            )
+                                        }
+                                        FilterChip(
+                                            selected = customExpanded,
+                                            onClick = { customExpanded = !customExpanded },
+                                            label = { Text("Custom") }
+                                        )
+                                    }
+                                    if (customExpanded) {
+                                        Spacer(modifier = Modifier.height(GlassSpacing.Space8))
+                                        GlassTextField(
+                                            value = uiState.customDurationInput,
+                                            onValueChange = { viewModel.updateCustomDuration(it) },
+                                            label = stringResource(R.string.custom_duration_min),
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            isError = invalidDuration,
+                                            supportingText = if (invalidDuration) stringResource(R.string.focus_duration_invalid) else null
+                                        )
+                                    }
 
                                     Spacer(modifier = Modifier.height(GlassSpacing.ItemGap))
-                                    OutlinedTextField(
+                                    GlassTextField(
                                         value = uiState.taskName,
                                         onValueChange = viewModel::updateTaskName,
-                                        label = { Text(stringResource(R.string.focus_task_name)) },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        singleLine = true,
-                                        shape = GlassShapes.Button
+                                        label = stringResource(R.string.focus_task_name)
                                     )
 
                                     Spacer(modifier = Modifier.height(GlassSpacing.ScreenHorizontal))
@@ -262,22 +276,32 @@ fun FocusScreen(
                                         HorizontalDivider(color = Glass.colors.borderSubtle)
                                         Spacer(modifier = Modifier.height(GlassSpacing.ScreenHorizontal))
                                         Row(
-                                            modifier = Modifier.fillMaxWidth(),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .toggleable(
+                                                    value = uiState.isStrict,
+                                                    role = Role.Switch,
+                                                    onValueChange = { viewModel.setStrict(it, context) }
+                                                )
+                                                .padding(vertical = GlassSpacing.Space4),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Column(Modifier.weight(1f)) {
-                                                Text(stringResource(R.string.focus_strict_title), fontWeight = FontWeight.SemiBold)
+                                            Column(Modifier.weight(1f).padding(end = GlassSpacing.ItemGap)) {
+                                                Text(
+                                                    stringResource(R.string.focus_strict_title),
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = Glass.colors.textPrimary
+                                                )
                                                 Text(
                                                     stringResource(R.string.focus_strict_explanation),
                                                     style = MaterialTheme.typography.bodySmall,
-                                                    color = Glass.colors.textSecondary,
-                                                    maxLines = 1
+                                                    color = Glass.colors.textSecondary
                                                 )
                                             }
                                             Switch(
                                                 checked = uiState.isStrict,
-                                                onCheckedChange = { viewModel.setStrict(it, context) },
+                                                onCheckedChange = null,
                                                 colors = SwitchDefaults.colors(
                                                     checkedThumbColor = if (primaryColor.luminance() > 0.5f) {
                                                         Glass.colors.textPrimary

@@ -39,6 +39,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -66,6 +67,7 @@ fun SubjectsScreen(
     val scope = rememberCoroutineScope()
 
     Scaffold(
+        containerColor = Color.Transparent,
         floatingActionButton = {
             FloatingActionButton(
                 onClick = viewModel::openAddSheet,
@@ -146,7 +148,11 @@ fun SubjectsScreen(
             }
 
             if (uiState.isSheetOpen) {
-                ModalBottomSheet(onDismissRequest = viewModel::closeSheet) {
+                ModalBottomSheet(
+                    onDismissRequest = viewModel::closeSheet,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(GlassSpacing.SectionGap).navigationBarsPadding(),
                         verticalArrangement = Arrangement.spacedBy(GlassSpacing.ScreenHorizontal)

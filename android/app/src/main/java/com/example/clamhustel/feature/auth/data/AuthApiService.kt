@@ -40,5 +40,5 @@ interface AuthApiService {
     suspend fun logout(@Body request: RefreshTokenRequest)
 
     @POST("api/v1/auth/refresh")
-    fun refreshSync(@Body request: RefreshTokenRequest): Response<AuthResponse>
+    suspend fun refreshSync(@Body request: RefreshTokenRequest): Response<AuthResponse>
 }

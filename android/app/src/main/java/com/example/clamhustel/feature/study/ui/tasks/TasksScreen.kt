@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -101,6 +102,7 @@ fun TasksScreen(
     }
 
     Scaffold(
+        containerColor = Color.Transparent,
         floatingActionButton = {
             FloatingActionButton(
                 onClick = viewModel::openAddSheet,
@@ -297,7 +299,11 @@ fun TasksScreen(
         }
 
         if (uiState.isSheetOpen) {
-            ModalBottomSheet(onDismissRequest = viewModel::closeSheet) {
+            ModalBottomSheet(
+                onDismissRequest = viewModel::closeSheet,
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(GlassSpacing.SectionGap).navigationBarsPadding(),
                     verticalArrangement = Arrangement.spacedBy(GlassSpacing.ScreenHorizontal)

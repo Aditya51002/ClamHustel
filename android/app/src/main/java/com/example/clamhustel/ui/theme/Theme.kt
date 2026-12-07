@@ -92,6 +92,8 @@ private fun GlassColors.toMaterial() = (if (isDark) darkColorScheme() else light
     primary = accent,
     onPrimary = onAccent,
     secondary = accentAlt,
+    secondaryContainer = if (isDark) Color(0xFF28254A) else Color(0xFFE7E0FA),
+    onSecondaryContainer = textPrimary,
     background = canvas,
     onBackground = textPrimary,
     surface = canvas,
@@ -103,7 +105,11 @@ private fun GlassColors.toMaterial() = (if (isDark) darkColorScheme() else light
     surfaceContainerHigh = surfaceSolid,
     surfaceContainerHighest = surfaceSolid,
     outline = textTertiary,
-    outlineVariant = borderFocal
+    outlineVariant = borderFocal,
+    error = if (isDark) Color(0xFFF28B82) else Color(0xFFB3261E),
+    onError = if (isDark) Color(0xFF410E0B) else Color(0xFFFFFFFF),
+    errorContainer = if (isDark) Color(0xFF5C1D1B) else Color(0xFFF9DEDC),
+    onErrorContainer = if (isDark) Color(0xFFFCE8E6) else Color(0xFF410E0B)
 )
 
 @Composable
