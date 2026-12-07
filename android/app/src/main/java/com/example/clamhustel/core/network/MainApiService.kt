@@ -259,7 +259,9 @@ data class StartFocusSessionRequest(
     val mode: String,
     val plannedMin: Int,
     val startedAt: String,
-    val themeId: String? = null
+    val themeId: String? = null,
+    val subjectId: String? = null,
+    val taskName: String? = null
 )
 
 @Serializable
@@ -272,7 +274,11 @@ data class FocusSessionResponse(
     val endedAt: String? = null,
     val completed: Boolean,
     val actualMin: Int,
-    val distractionCount: Int
+    val distractionCount: Int,
+    val status: String? = null,
+    val xpEarned: Int? = null,
+    val subjectId: String? = null,
+    val taskName: String? = null
 )
 
 @Serializable
@@ -299,11 +305,21 @@ data class BatchDistractionsResponse(
 )
 
 @Serializable
+data class FocusDailyStatDto(
+    val date: String,
+    val totalMin: Int,
+    val sessions: Int = 0
+)
+
+@Serializable
 data class FocusStatsDto(
     val totalMinutes: Int,
     val completionRate: Int,
     val totalSessions: Int,
-    val topDistractingApps: List<DistractingAppDto> = emptyList()
+    val completedSessions: Int = 0,
+    val totalDistractions: Int = 0,
+    val topDistractingApps: List<DistractingAppDto> = emptyList(),
+    val dailyMinutes: List<FocusDailyStatDto> = emptyList()
 )
 
 @Serializable

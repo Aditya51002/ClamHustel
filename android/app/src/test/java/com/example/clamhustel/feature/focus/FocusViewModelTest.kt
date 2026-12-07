@@ -5,6 +5,7 @@ import android.content.Intent
 import com.example.clamhustel.core.network.FocusSessionResponse
 import com.example.clamhustel.core.network.FocusStatsDto
 import com.example.clamhustel.feature.focus.data.FocusRepository
+import com.example.clamhustel.feature.focus.domain.FocusSessionManager
 import com.example.clamhustel.feature.focus.domain.PermissionHelper
 import com.example.clamhustel.feature.focus.ui.FocusViewModel
 import io.mockk.coEvery
@@ -19,6 +20,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -41,11 +43,29 @@ class FocusViewModelTest {
     @Before
     fun setup() {
         Dispatchers.setMain(testDispatcher)
+        mockkObject(PermissionHelper)
+        every { PermissionHelper.getStatus(any()) } returns com.example.clamhustel.feature.focus.domain.FocusPermissionStatus(
+            accessibilityEnabled = true,
+            usageAccessGranted = true
+        )
+        every { PermissionHelper.canStartBlocking(any()) } returns true
+
         focusRepository = mockk(relaxed = true)
         every { focusRepository.blockedAppsFlow } returns flowOf(emptySet())
         every { focusRepository.focusThemeFlow } returns flowOf("default")
         every { focusRepository.pomodoroFocusMinFlow } returns flowOf(25)
+        every { focusRepository.pomodoroConfigFlow } returns flowOf(com.example.clamhustel.feature.focus.domain.PomodoroConfig())
         coEvery { focusRepository.getStats(any()) } returns FocusStatsDto(0, 0, 0)
+        coEvery { focusRepository.startSession(any(), any(), any(), any(), any()) } returns FocusSessionResponse(
+            _id = "sess_1",
+            userId = "u1",
+            mode = "normal",
+            plannedMin = 25,
+            startedAt = "2026-12-07T00:00:00Z",
+            completed = false,
+            actualMin = 0,
+            distractionCount = 0
+        )
         coEvery { focusRepository.startSession(any(), any(), any()) } returns FocusSessionResponse(
             _id = "sess_1",
             userId = "u1",
@@ -70,24 +90,32 @@ class FocusViewModelTest {
         mockkConstructor(Intent::class)
         every { anyConstructed<Intent>().putExtra(any<String>(), any<Int>()) } answers { self as Intent }
         every { anyConstructed<Intent>().putExtra(any<String>(), any<String>()) } answers { self as Intent }
+        every { anyConstructed<Intent>().putExtra(any<String>(), any<Long>()) } answers { self as Intent }
+        every { anyConstructed<Intent>().putExtra(any<String>(), any<Boolean>()) } answers { self as Intent }
         every { anyConstructed<Intent>().setAction(any()) } answers { self as Intent }
 
         context = mockk(relaxed = true)
         every { context.getString(any()) } returns "Focus Session"
-        viewModel = FocusViewModel(focusRepository)
+        every { context.startForegroundService(any()) } returns null
+        every { context.startService(any()) } returns null
+        every { context.stopService(any()) } returns true
+        val sessionManager = FocusSessionManager("normal", 25)
+        viewModel = FocusViewModel(focusRepository, sessionManager)
     }
 
     @After
     fun tearDown() {
         unmockkConstructor(Intent::class)
+        unmockkObject(PermissionHelper)
         Dispatchers.resetMain()
     }
 
     @Test
     fun `start, pause, minimize, resume, and end normal focus session`() = runTest {
         viewModel.startSession(context)
-        runCurrent()
+        advanceUntilIdle()
 
+        println("DEBUG UI STATE: ${viewModel.uiState.value}")
         assertTrue(viewModel.uiState.value.isRunning)
         assertFalse(viewModel.uiState.value.isPaused)
 
@@ -102,9 +130,9 @@ class FocusViewModelTest {
         assertFalse(viewModel.uiState.value.isMinimized)
 
         viewModel.requestEndSession(context)
-        advanceTimeBy(100)
-        runCurrent()
+        advanceUntilIdle()
 
+        println("DEBUG AFTER END: isRunning=${viewModel.uiState.value.isRunning}, showResultScreen=${viewModel.uiState.value.showResultScreen}, notice=${viewModel.uiState.value.statusNotice}")
         assertFalse(viewModel.uiState.value.isRunning)
         assertTrue(viewModel.uiState.value.showResultScreen)
 
@@ -114,29 +142,25 @@ class FocusViewModelTest {
 
     @Test
     fun `strict deep focus requires cooldown confirmation before ending`() = runTest {
-        mockkObject(PermissionHelper)
-        try {
-            every { PermissionHelper.canStartBlocking(any()) } returns true
-            viewModel.setActiveTab("Deep Focus")
-            viewModel.setStrict(true, context)
-            viewModel.startSession(context)
-            runCurrent()
+        viewModel.setActiveTab("Deep Focus")
+        viewModel.setStrict(true, context)
+        viewModel.startSession(context)
+        advanceUntilIdle()
 
-            assertTrue(viewModel.uiState.value.isRunning)
-            viewModel.requestEndSession(context)
-            assertTrue(viewModel.uiState.value.requiresCooldown)
-            assertTrue(viewModel.uiState.value.isRunning)
+        assertTrue(viewModel.uiState.value.isRunning)
+        viewModel.requestEndSession(context)
+        assertTrue(viewModel.uiState.value.requiresCooldown)
+        assertTrue(viewModel.uiState.value.isRunning)
 
-            viewModel.dismissCooldown()
-            assertFalse(viewModel.uiState.value.requiresCooldown)
+        viewModel.dismissCooldown()
+        assertFalse(viewModel.uiState.value.requiresCooldown)
 
-            viewModel.requestEndSession(context)
-            viewModel.confirmStrictEnd(context)
-            runCurrent()
-            assertFalse(viewModel.uiState.value.isRunning)
-            assertTrue(viewModel.uiState.value.showResultScreen)
-        } finally {
-            unmockkObject(PermissionHelper)
-        }
+        viewModel.requestEndSession(context)
+        viewModel.confirmStrictEnd(context)
+        advanceUntilIdle()
+
+        println("DEBUG TEST 2 STATE: ${viewModel.uiState.value}")
+        assertFalse(viewModel.uiState.value.isRunning)
+        assertTrue(viewModel.uiState.value.showResultScreen)
     }
 }

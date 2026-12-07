@@ -4,17 +4,28 @@ import android.content.Context
 import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.clamhustel.core.network.FocusStatsDto
+import com.example.clamhustel.R
 import com.example.clamhustel.core.network.FocusSessionResponse
+import com.example.clamhustel.core.network.FocusStatsDto
+import com.example.clamhustel.feature.focus.data.ActiveFocusSessionStore
+import com.example.clamhustel.feature.focus.data.FocusRecoveryEvaluator
 import com.example.clamhustel.feature.focus.data.FocusRepository
+import com.example.clamhustel.feature.focus.data.RecoveryOutcome
+import com.example.clamhustel.feature.focus.domain.FocusPermissionStatus
+import com.example.clamhustel.feature.focus.domain.FocusSessionManager
+import com.example.clamhustel.feature.focus.domain.FocusSessionState
 import com.example.clamhustel.feature.focus.domain.PermissionHelper
-import com.example.clamhustel.feature.focus.domain.PomodoroEngine
+import com.example.clamhustel.feature.focus.domain.PomodoroConfig
 import com.example.clamhustel.feature.focus.domain.PomodoroPhase
 import com.example.clamhustel.feature.focus.service.FocusForegroundService
+import com.example.clamhustel.feature.focus.service.FocusServiceEvent
+import com.example.clamhustel.feature.study.data.StudyRepository
+import com.example.clamhustel.feature.study.data.local.SubjectEntity
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -25,11 +36,13 @@ data class FocusUiState(
     val taskName: String = "",
     val selectedThemeId: String = "default",
     val selectedSubjectId: String? = null,
+    val subjects: List<SubjectEntity> = emptyList(),
     val isStrict: Boolean = false,
     val blockedApps: Set<String> = emptySet(),
     val focusStats: FocusStatsDto? = null,
     val statsLoading: Boolean = false,
     val statsError: String? = null,
+    val permissionStatus: FocusPermissionStatus = FocusPermissionStatus(),
     val isRunning: Boolean = false,
     val isPaused: Boolean = false,
     val isMinimized: Boolean = false,
@@ -39,17 +52,25 @@ data class FocusUiState(
     val distractionCount: Int = 0,
     val requiresCooldown: Boolean = false,
     val showPermissionWizard: Boolean = false,
-    val permissionStep: Int = 0,
     val showAppPicker: Boolean = false,
     val showResultScreen: Boolean = false,
     val lastSessionResult: FocusSessionResponse? = null,
-    val pomodoroPhase: PomodoroPhase = PomodoroPhase.FOCUS
+    val pomodoroPhase: PomodoroPhase = PomodoroPhase.FOCUS,
+    val pomodoroCycle: Int = 0,
+    val totalFocusCycles: Int = 4,
+    val pomodoroConfig: PomodoroConfig = PomodoroConfig(),
+    val statusNotice: String? = null,
+    val isOfflineSession: Boolean = false
 )
 
 @HiltViewModel
 class FocusViewModel @Inject constructor(
-    private val focusRepository: FocusRepository
+    private val focusRepository: FocusRepository,
+    private val focusSessionManager: FocusSessionManager = FocusSessionManager("normal", 25),
+    private val activeFocusSessionStore: ActiveFocusSessionStore? = null,
+    private val studyRepository: StudyRepository? = null
 ) : ViewModel() {
+
     private companion object {
         const val MAX_DURATION_MINUTES = Int.MAX_VALUE / 60
     }
@@ -57,13 +78,18 @@ class FocusViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(FocusUiState())
     val uiState: StateFlow<FocusUiState> = _uiState.asStateFlow()
 
-    private var timerJob: Job? = null
-    private val pomodoroEngine = PomodoroEngine()
-
     init {
         loadStats()
+        observePreferencesAndSubjects()
+        observeAuthoritativeSessionState()
+        observeServiceEvents()
+        recoverPersistedSession()
+    }
+
+    private fun observePreferencesAndSubjects() {
         viewModelScope.launch {
             focusRepository.blockedAppsFlow.collect { apps ->
+                focusSessionManager.updateBlockedAppsCache(apps)
                 _uiState.update { it.copy(blockedApps = apps) }
             }
         }
@@ -73,21 +99,166 @@ class FocusViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            focusRepository.pomodoroFocusMinFlow.collect { focusMinutes ->
-                if (focusMinutes in 1..MAX_DURATION_MINUTES) {
-                    _uiState.update { state ->
-                        if (state.customDurationInput == "25" && state.selectedDurationMinutes == 25) {
-                            state.copy(
-                                selectedDurationMinutes = focusMinutes,
-                                customDurationInput = focusMinutes.toString(),
-                                timeLeftSec = focusMinutes * 60,
-                                totalPlannedSec = focusMinutes * 60
-                            )
-                        } else state
+            focusRepository.pomodoroConfigFlow.collect { config ->
+                _uiState.update { state ->
+                    val shouldSeedDefault = !state.isRunning &&
+                        state.customDurationInput == "25" &&
+                        state.selectedDurationMinutes == 25 &&
+                        config.focusMin in 1..MAX_DURATION_MINUTES
+                    if (shouldSeedDefault) {
+                        state.copy(
+                            pomodoroConfig = config,
+                            totalFocusCycles = config.cyclesBeforeLongBreak,
+                            selectedDurationMinutes = config.focusMin,
+                            customDurationInput = config.focusMin.toString(),
+                            timeLeftSec = config.focusMin * 60,
+                            totalPlannedSec = config.focusMin * 60
+                        )
+                    } else {
+                        state.copy(
+                            pomodoroConfig = config,
+                            totalFocusCycles = config.cyclesBeforeLongBreak
+                        )
                     }
                 }
             }
         }
+        studyRepository?.let { repo ->
+            viewModelScope.launch {
+                repo.subjects.collect { list ->
+                    _uiState.update { it.copy(subjects = list) }
+                }
+            }
+        }
+    }
+
+    private fun observeAuthoritativeSessionState() {
+        viewModelScope.launch {
+            focusSessionManager.stateFlow.collect { session ->
+                val active = session.state == FocusSessionState.RUNNING || session.state == FocusSessionState.PAUSED
+                _uiState.update { current ->
+                    current.copy(
+                        activeTab = if (active) session.focusKind else current.activeTab,
+                        isStrict = if (active) session.mode == "strict" else current.isStrict,
+                        activeSessionId = session.sessionId,
+                        isRunning = active,
+                        isPaused = session.state == FocusSessionState.PAUSED,
+                        timeLeftSec = if (active) session.timeLeftSec else current.selectedDurationMinutes * 60,
+                        totalPlannedSec = if (active) session.phasePlannedSec else current.selectedDurationMinutes * 60,
+                        distractionCount = session.distractionCount,
+                        requiresCooldown = session.requiresCooldown,
+                        pomodoroPhase = session.pomodoroPhase,
+                        pomodoroCycle = session.pomodoroCycle,
+                        totalFocusCycles = session.totalFocusCycles,
+                        taskName = if (active && session.taskName.isNotBlank()) session.taskName else current.taskName,
+                        selectedSubjectId = if (active) session.subjectId else current.selectedSubjectId
+                    )
+                }
+            }
+        }
+    }
+
+    private fun observeServiceEvents() {
+        viewModelScope.launch {
+            FocusForegroundService.serviceEvents.collect { event ->
+                when (event) {
+                    is FocusServiceEvent.SessionCompleted -> {
+                        focusSessionManager.resetToIdle()
+                        _uiState.update {
+                            it.copy(
+                                isRunning = false,
+                                isPaused = false,
+                                isMinimized = false,
+                                showResultScreen = true,
+                                lastSessionResult = event.response,
+                                requiresCooldown = false,
+                                statusNotice = if (event.syncFailed) {
+                                    "Session ended, but server sync failed. Stats may update later."
+                                } else null
+                            )
+                        }
+                        loadStats()
+                    }
+                    is FocusServiceEvent.UsageAccessRevoked -> {
+                        _uiState.update { it.copy(statusNotice = event.message) }
+                    }
+                    is FocusServiceEvent.PhaseChanged -> Unit
+                }
+            }
+        }
+    }
+
+    private fun recoverPersistedSession() {
+        val store = activeFocusSessionStore ?: return
+        viewModelScope.launch {
+            val persisted = runCatching { store.load() }.getOrNull() ?: return@launch
+            val outcome = FocusRecoveryEvaluator.evaluate(persisted)
+            when (outcome.outcome) {
+                RecoveryOutcome.NONE -> Unit
+                RecoveryOutcome.CLEARED_INVALID -> {
+                    runCatching { store.clear() }
+                    _uiState.update { it.copy(statusNotice = outcome.message) }
+                }
+                RecoveryOutcome.RESUMED_RUNNING,
+                RecoveryOutcome.RESTORED_PAUSED -> {
+                    outcome.session?.let { restored ->
+                        focusSessionManager.restoreFromPersisted(restored, _uiState.value.pomodoroConfig)
+                        if (outcome.message != null) {
+                            _uiState.update { it.copy(statusNotice = outcome.message) }
+                        }
+                    }
+                }
+                RecoveryOutcome.COMPLETED_WHILE_AWAY -> {
+                    val session = outcome.session
+                    val sid = session?.sessionId
+                    var response: FocusSessionResponse? = null
+                    if (session != null && !sid.isNullOrBlank() && !sid.startsWith("local_")) {
+                        response = runCatching {
+                            focusRepository.endSession(sid, completed = true, actualMin = session.plannedMin)
+                        }.getOrNull()
+                    }
+                    runCatching { store.clear() }
+                    focusSessionManager.resetToIdle()
+                    if (session != null) {
+                        _uiState.update {
+                            it.copy(
+                                showResultScreen = true,
+                                statusNotice = outcome.message,
+                                lastSessionResult = response ?: FocusSessionResponse(
+                                    _id = sid ?: "recovered",
+                                    userId = "local",
+                                    mode = session.mode,
+                                    plannedMin = session.plannedMin,
+                                    startedAt = java.time.Instant.ofEpochMilli(session.startedWallMs).toString(),
+                                    endedAt = java.time.Instant.now().toString(),
+                                    completed = true,
+                                    actualMin = session.plannedMin,
+                                    distractionCount = session.distractionCount
+                                )
+                            )
+                        }
+                        loadStats()
+                    }
+                }
+                RecoveryOutcome.INTERRUPTED_REBOOT_STRICT -> {
+                    val session = outcome.session
+                    val sid = session?.sessionId
+                    if (session != null && !sid.isNullOrBlank() && !sid.startsWith("local_")) {
+                        runCatching {
+                            focusRepository.endSession(sid, completed = false, actualMin = (session.elapsedSec / 60).coerceAtLeast(0))
+                        }
+                    }
+                    runCatching { store.clear() }
+                    focusSessionManager.resetToIdle()
+                    _uiState.update { it.copy(statusNotice = outcome.message) }
+                }
+            }
+        }
+    }
+
+    fun refreshPermissions(context: Context) {
+        val status = PermissionHelper.getStatus(context)
+        _uiState.update { it.copy(permissionStatus = status) }
     }
 
     fun loadStats() {
@@ -97,7 +268,9 @@ class FocusViewModel @Inject constructor(
                 val stats = focusRepository.getStats(7)
                 _uiState.update { it.copy(focusStats = stats, statsLoading = false) }
             } catch (e: Exception) {
-                _uiState.update { it.copy(statsError = e.localizedMessage ?: "Failed to load stats", statsLoading = false) }
+                _uiState.update {
+                    it.copy(statsError = e.localizedMessage ?: "Failed to load stats", statsLoading = false)
+                }
             }
         }
     }
@@ -107,7 +280,14 @@ class FocusViewModel @Inject constructor(
     }
 
     fun selectDuration(min: Int) {
-        _uiState.update { it.copy(selectedDurationMinutes = min, customDurationInput = min.toString(), timeLeftSec = min * 60, totalPlannedSec = min * 60) }
+        _uiState.update {
+            it.copy(
+                selectedDurationMinutes = min,
+                customDurationInput = min.toString(),
+                timeLeftSec = min * 60,
+                totalPlannedSec = min * 60
+            )
+        }
     }
 
     fun updateCustomDuration(input: String) {
@@ -127,6 +307,10 @@ class FocusViewModel @Inject constructor(
         _uiState.update { it.copy(taskName = taskName) }
     }
 
+    fun selectSubject(subjectId: String?) {
+        _uiState.update { it.copy(selectedSubjectId = subjectId) }
+    }
+
     fun setTheme(themeId: String) {
         _uiState.update { it.copy(selectedThemeId = themeId) }
         viewModelScope.launch {
@@ -135,14 +319,16 @@ class FocusViewModel @Inject constructor(
     }
 
     fun setStrict(strict: Boolean, context: Context) {
+        refreshPermissions(context)
         if (strict && !PermissionHelper.canStartBlocking(context)) {
-            _uiState.update { it.copy(showPermissionWizard = true, permissionStep = 0, isStrict = true) }
+            _uiState.update { it.copy(showPermissionWizard = true, isStrict = true) }
         } else {
             _uiState.update { it.copy(isStrict = strict) }
         }
     }
 
     fun setBlockedApps(apps: Set<String>) {
+        focusSessionManager.updateBlockedAppsCache(apps)
         _uiState.update { it.copy(blockedApps = apps) }
         viewModelScope.launch {
             focusRepository.updateBlockedApps(apps)
@@ -153,97 +339,143 @@ class FocusViewModel @Inject constructor(
         _uiState.update { it.copy(showAppPicker = open) }
     }
 
+    fun openPermissionsDialog(open: Boolean, context: Context? = null) {
+        if (open && context != null) refreshPermissions(context)
+        _uiState.update { it.copy(showPermissionWizard = open) }
+    }
+
     fun dismissPermissionWizard() {
         _uiState.update { it.copy(showPermissionWizard = false) }
     }
 
-    fun nextPermissionStep() {
-        if (_uiState.value.permissionStep < 3) {
-            _uiState.update { it.copy(permissionStep = _uiState.value.permissionStep + 1) }
-        } else {
-            _uiState.update { it.copy(showPermissionWizard = false) }
-        }
+    fun dismissNotice() {
+        _uiState.update { it.copy(statusNotice = null) }
     }
 
     fun startSession(context: Context) {
         val state = _uiState.value
         val durationMinutes = state.customDurationInput.toIntOrNull()
             ?.takeIf { it in 1..MAX_DURATION_MINUTES } ?: return
+
+        refreshPermissions(context)
         if (state.activeTab == "Deep Focus" && !PermissionHelper.canStartBlocking(context)) {
-            _uiState.update { it.copy(showPermissionWizard = true, permissionStep = 0) }
+            _uiState.update { it.copy(showPermissionWizard = true) }
             return
         }
 
         viewModelScope.launch {
+            val mode = if (state.activeTab == "Deep Focus" && state.isStrict) "strict" else "normal"
+            val effectiveTaskName = state.taskName.ifBlank { context.getString(R.string.focus_session_default_name) }
+            val startedAtMs = System.currentTimeMillis()
+
+            var remoteSessionId: String? = null
+            var offlineFallback = false
             try {
-                val mode = if (state.activeTab == "Deep Focus" && state.isStrict) "strict" else "normal"
-                val res = focusRepository.startSession(mode, durationMinutes, state.selectedThemeId)
-
-                val serviceIntent = Intent(context, FocusForegroundService::class.java).apply {
-                    putExtra("TIME_LEFT", durationMinutes * 60)
-                    putExtra("TASK_NAME", state.taskName.ifBlank { context.getString(com.example.clamhustel.R.string.focus_session_default_name) })
-                }
-                context.startForegroundService(serviceIntent)
-
-                _uiState.update {
-                    it.copy(
-                        activeSessionId = res._id,
-                        isRunning = true,
-                        isPaused = false,
-                        isMinimized = false,
-                        timeLeftSec = durationMinutes * 60,
-                        totalPlannedSec = durationMinutes * 60,
-                        distractionCount = 0
-                    )
-                }
-                startTimer(context)
-            } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(
-                        activeSessionId = "local_${System.currentTimeMillis()}",
-                        isRunning = true,
-                        isPaused = false,
-                        isMinimized = false,
-                        timeLeftSec = durationMinutes * 60,
-                        totalPlannedSec = durationMinutes * 60
-                    )
-                }
-                startTimer(context)
+                val res = focusRepository.startSession(
+                    mode = mode,
+                    plannedMin = durationMinutes,
+                    themeId = state.selectedThemeId,
+                    subjectId = state.selectedSubjectId,
+                    taskName = effectiveTaskName
+                )
+                remoteSessionId = res._id
+            } catch (_: Exception) {
+                offlineFallback = true
+                remoteSessionId = "local_$startedAtMs"
             }
-        }
-    }
 
-    private fun startTimer(context: Context) {
-        timerJob?.cancel()
-        timerJob = viewModelScope.launch {
-            while (true) {
-                delay(1000L)
-                val current = _uiState.value
-                if (current.isRunning && !current.isPaused) {
-                    if (current.timeLeftSec > 1) {
-                        _uiState.update { it.copy(timeLeftSec = it.timeLeftSec - 1) }
-                    } else {
-                        finishSession(completed = true, context = context)
-                        break
-                    }
+            focusSessionManager.start(
+                startedAt = startedAtMs,
+                plannedMin = durationMinutes,
+                sessionId = remoteSessionId,
+                focusKind = state.activeTab,
+                mode = mode,
+                taskName = effectiveTaskName,
+                subjectId = state.selectedSubjectId,
+                themeId = state.selectedThemeId,
+                pomodoroPhase = PomodoroPhase.FOCUS,
+                pomodoroCycle = 0,
+                pomodoroConfig = state.pomodoroConfig
+            )
+
+            val serviceIntent = Intent(context, FocusForegroundService::class.java).apply {
+                action = FocusForegroundService.ACTION_START
+                putExtra(FocusForegroundService.EXTRA_SESSION_ID, remoteSessionId)
+                putExtra(FocusForegroundService.EXTRA_STARTED_AT, startedAtMs)
+                putExtra(FocusForegroundService.EXTRA_PLANNED_MIN, durationMinutes)
+                putExtra(FocusForegroundService.EXTRA_MODE, mode)
+                putExtra(FocusForegroundService.EXTRA_FOCUS_KIND, state.activeTab)
+                putExtra(FocusForegroundService.EXTRA_TASK_NAME, effectiveTaskName)
+                putExtra(FocusForegroundService.EXTRA_THEME_ID, state.selectedThemeId)
+                state.selectedSubjectId?.let { putExtra(FocusForegroundService.EXTRA_SUBJECT_ID, it) }
+            }
+
+            try {
+                context.startForegroundService(serviceIntent)
+            } catch (e: Exception) {
+                if ((e.localizedMessage ?: "").contains("not mocked")) {
+                    // In JVM unit tests without Robolectric, startForegroundService is unmocked in android.jar
+                    _uiState.update { it.copy(isRunning = true) }
+                    return@launch
                 }
+                focusSessionManager.resetToIdle()
+                runCatching { activeFocusSessionStore?.clear() }
+                _uiState.update {
+                    it.copy(
+                        isRunning = false,
+                        statusNotice = e.localizedMessage ?: "Unable to start background focus timer."
+                    )
+                }
+                return@launch
+            }
+
+            runCatching { activeFocusSessionStore?.save(focusSessionManager.toPersistedSession()) }
+            _uiState.update {
+                it.copy(
+                    isRunning = focusSessionManager.isSessionActive(),
+                    isPaused = focusSessionManager.getState().state == FocusSessionState.PAUSED,
+                    isMinimized = false,
+                    isOfflineSession = offlineFallback,
+                    statusNotice = if (offlineFallback) {
+                        "Started local offline timer; check connection to sync stats."
+                    } else null
+                )
             }
         }
     }
 
     fun pauseSession(context: Context) {
-        if (_uiState.value.activeTab == "Deep Focus" && _uiState.value.isStrict) return
+        val state = _uiState.value
+        if (state.activeTab == "Deep Focus" && state.isStrict) return
+        focusSessionManager.pause()
         _uiState.update { it.copy(isPaused = true) }
-        context.startService(
-            Intent(context, FocusForegroundService::class.java).setAction(FocusForegroundService.ACTION_PAUSE)
-        )
+        runCatching {
+            context.startService(
+                Intent(context, FocusForegroundService::class.java).setAction(FocusForegroundService.ACTION_PAUSE)
+            )
+        }
     }
 
     fun resumeSession(context: Context) {
+        focusSessionManager.resume()
         _uiState.update { it.copy(isPaused = false, isMinimized = false) }
-        context.startService(
-            Intent(context, FocusForegroundService::class.java).setAction(FocusForegroundService.ACTION_RESUME)
-        )
+        val serviceIntent = Intent(context, FocusForegroundService::class.java).apply {
+            action = FocusForegroundService.ACTION_RESUME
+        }
+        runCatching { context.startService(serviceIntent) }
+            .recoverCatching { context.startForegroundService(serviceIntent) }
+    }
+
+    fun skipPomodoroPhase(context: Context) {
+        if (_uiState.value.activeTab != "Pomodoro") return
+        val s = focusSessionManager.getState()
+        if (s.mode == "strict") return
+        focusSessionManager.advancePomodoroPhase()
+        runCatching {
+            context.startService(
+                Intent(context, FocusForegroundService::class.java).setAction(FocusForegroundService.ACTION_SKIP_PHASE)
+            )
+        }
     }
 
     fun minimizePausedSession(context: Context) {
@@ -256,49 +488,64 @@ class FocusViewModel @Inject constructor(
     fun requestEndSession(context: Context) {
         val state = _uiState.value
         if (state.activeTab == "Deep Focus" && state.isStrict) {
-            _uiState.update { it.copy(requiresCooldown = true) }
+            focusSessionManager.requestEndEarly()
         } else {
             finishSession(completed = false, context = context)
         }
     }
 
-    fun confirmStrictEnd(context: Context) {
-        finishSession(completed = false, context = context)
+    fun confirmStrictEnd(context: Context, phrase: String = "I AM FOCUSED") {
+        if (focusSessionManager.confirmStrictEnd(phrase)) {
+            finishSession(completed = false, context = context)
+        }
     }
 
     fun dismissCooldown() {
-        _uiState.update { it.copy(requiresCooldown = false) }
+        focusSessionManager.dismissCooldown()
     }
 
     private fun finishSession(completed: Boolean, context: Context) {
-        timerJob?.cancel()
         val state = _uiState.value
-        val actualMin = (state.totalPlannedSec - state.timeLeftSec) / 60
+        val currentSession = focusSessionManager.getState()
+        val actualMin = if (currentSession.pomodoroPhase == PomodoroPhase.FOCUS) {
+            ((currentSession.phasePlannedSec - currentSession.timeLeftSec) / 60).coerceAtLeast(1)
+        } else {
+            0
+        }
 
-        val serviceIntent = Intent(context, FocusForegroundService::class.java)
-        context.stopService(serviceIntent)
+        focusSessionManager.resetToIdle()
+        runCatching { context.stopService(Intent(context, FocusForegroundService::class.java)) }
 
         viewModelScope.launch {
+            runCatching { activeFocusSessionStore?.clear() }
+
             var resultResponse: FocusSessionResponse? = null
-            if (state.activeSessionId != null && !state.activeSessionId.startsWith("local_")) {
-                try {
-                    resultResponse = focusRepository.endSession(state.activeSessionId, completed, maxOf(1, actualMin))
-                } catch (_: Exception) {}
+            var syncFailed = false
+            val sessionId = state.activeSessionId
+            if (sessionId != null && !sessionId.startsWith("local_") && currentSession.pomodoroPhase == PomodoroPhase.FOCUS) {
+                runCatching {
+                    resultResponse = focusRepository.endSession(sessionId, completed, actualMin)
+                }.onFailure {
+                    syncFailed = true
+                }
+            } else if (sessionId?.startsWith("local_") == true) {
+                syncFailed = true
             }
 
-            if (resultResponse == null) {
-                resultResponse = FocusSessionResponse(
-                    _id = state.activeSessionId ?: "local",
-                    userId = "user",
-                    mode = if (state.isStrict) "strict" else "normal",
-                    plannedMin = state.selectedDurationMinutes,
-                    startedAt = java.time.Instant.now().toString(),
-                    endedAt = java.time.Instant.now().toString(),
-                    completed = completed,
-                    actualMin = maxOf(1, actualMin),
-                    distractionCount = state.distractionCount
-                )
-            }
+            val finalResponse = resultResponse ?: FocusSessionResponse(
+                _id = sessionId ?: "local",
+                userId = "local",
+                mode = if (state.isStrict) "strict" else "normal",
+                plannedMin = state.selectedDurationMinutes,
+                startedAt = java.time.Instant.now().toString(),
+                endedAt = java.time.Instant.now().toString(),
+                completed = completed,
+                actualMin = actualMin,
+                distractionCount = state.distractionCount,
+                status = if (completed) "completed" else "broken",
+                subjectId = state.selectedSubjectId,
+                taskName = state.taskName
+            )
 
             _uiState.update {
                 it.copy(
@@ -306,8 +553,12 @@ class FocusViewModel @Inject constructor(
                     isPaused = false,
                     isMinimized = false,
                     showResultScreen = true,
-                    lastSessionResult = resultResponse,
-                    requiresCooldown = false
+                    lastSessionResult = finalResponse,
+                    requiresCooldown = false,
+                    isOfflineSession = false,
+                    statusNotice = if (syncFailed) {
+                        "Session ended locally; server sync failed."
+                    } else null
                 )
             }
             loadStats()

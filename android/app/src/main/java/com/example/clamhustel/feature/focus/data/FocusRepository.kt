@@ -1,8 +1,17 @@
 package com.example.clamhustel.feature.focus.data
 
 import com.example.clamhustel.core.datastore.UserPreferencesManager
-import com.example.clamhustel.core.network.*
+import com.example.clamhustel.core.network.BatchDistractionsRequest
+import com.example.clamhustel.core.network.BatchDistractionsResponse
+import com.example.clamhustel.core.network.DistractionItemDto
+import com.example.clamhustel.core.network.EndFocusSessionRequest
+import com.example.clamhustel.core.network.FocusSessionResponse
+import com.example.clamhustel.core.network.FocusStatsDto
+import com.example.clamhustel.core.network.MainApiService
+import com.example.clamhustel.core.network.StartFocusSessionRequest
+import com.example.clamhustel.feature.focus.domain.PomodoroConfig
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -14,6 +23,19 @@ class FocusRepository @Inject constructor(
     val blockedAppsFlow: Flow<Set<String>> = userPreferencesManager.blockedAppsFlow
     val focusThemeFlow: Flow<String> = userPreferencesManager.focusThemeFlow
     val pomodoroFocusMinFlow: Flow<Int> = userPreferencesManager.pomodoroFocusMinFlow
+    val pomodoroConfigFlow: Flow<PomodoroConfig> = combine(
+        userPreferencesManager.pomodoroFocusMinFlow,
+        userPreferencesManager.pomodoroShortBreakMinFlow,
+        userPreferencesManager.pomodoroLongBreakMinFlow,
+        userPreferencesManager.pomodoroCyclesFlow
+    ) { focus, shortBreak, longBreak, cycles ->
+        PomodoroConfig(
+            focusMin = focus,
+            shortBreakMin = shortBreak,
+            longBreakMin = longBreak,
+            cyclesBeforeLongBreak = cycles
+        )
+    }
 
     suspend fun updateBlockedApps(apps: Set<String>) {
         userPreferencesManager.updateBlockedApps(apps)
@@ -23,12 +45,24 @@ class FocusRepository @Inject constructor(
         userPreferencesManager.updateFocusTheme(themeId)
     }
 
-    suspend fun startSession(mode: String, plannedMin: Int, themeId: String?): FocusSessionResponse {
+    suspend fun updatePomodoroConfig(focusMin: Int, shortBreakMin: Int, longBreakMin: Int, cycles: Int) {
+        userPreferencesManager.updatePomodoroDefaults(focusMin, shortBreakMin, longBreakMin, cycles)
+    }
+
+    suspend fun startSession(
+        mode: String,
+        plannedMin: Int,
+        themeId: String?,
+        subjectId: String? = null,
+        taskName: String? = null
+    ): FocusSessionResponse {
         val request = StartFocusSessionRequest(
             mode = mode,
             plannedMin = plannedMin,
             startedAt = java.time.Instant.now().toString(),
-            themeId = themeId
+            themeId = themeId,
+            subjectId = subjectId,
+            taskName = taskName?.takeIf { it.isNotBlank() }
         )
         return apiService.startFocusSession(request)
     }

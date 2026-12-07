@@ -1,6 +1,6 @@
 package com.example.clamhustel.feature.focus.service
 
-import android.annotation.SuppressLint
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -8,17 +8,45 @@ import android.app.Service
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
+import android.util.Log
 import androidx.core.app.NotificationCompat
-import com.example.clamhustel.R
 import com.example.clamhustel.MainActivity
+import com.example.clamhustel.R
+import com.example.clamhustel.core.network.DistractionItemDto
+import com.example.clamhustel.core.network.FocusSessionResponse
+import com.example.clamhustel.feature.focus.data.ActiveFocusSessionStore
+import com.example.clamhustel.feature.focus.data.FocusRepository
 import com.example.clamhustel.feature.focus.domain.FocusSessionManager
+import com.example.clamhustel.feature.focus.domain.FocusSessionSessionState
+import com.example.clamhustel.feature.focus.domain.FocusSessionState
 import com.example.clamhustel.feature.focus.domain.PermissionHelper
+import com.example.clamhustel.feature.focus.domain.PomodoroPhase
 import com.example.clamhustel.feature.focus.ui.BlockActivity
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.util.Locale
 import javax.inject.Inject
-import kotlin.math.max
+
+sealed interface FocusServiceEvent {
+    data class SessionCompleted(val response: FocusSessionResponse, val syncFailed: Boolean = false) : FocusServiceEvent
+    data class UsageAccessRevoked(val message: String) : FocusServiceEvent
+    data class PhaseChanged(val phase: PomodoroPhase, val cycleCount: Int) : FocusServiceEvent
+}
 
 @AndroidEntryPoint
 class FocusForegroundService : Service() {
@@ -26,96 +54,182 @@ class FocusForegroundService : Service() {
     @Inject
     lateinit var focusSessionManager: FocusSessionManager
 
+    @Inject
+    lateinit var focusRepository: FocusRepository
+
+    @Inject
+    lateinit var activeFocusSessionStore: ActiveFocusSessionStore
+
     private val serviceJob = SupervisorJob()
     private val serviceScope = CoroutineScope(Dispatchers.Default + serviceJob)
 
-    private var startedAt: Long = 0L
-    private var plannedMin: Int = 25
-    private var taskName: String = "Focus Session"
-    private var pausedAt: Long? = null
-    private var totalPausedMs: Long = 0L
+    private var timerJob: Job? = null
+    private var collectorJob: Job? = null
+    private var lastBlockedPkg: String? = null
+    private var lastBlockElapsedMs: Long = 0L
+    private var usageRevokedNotified: Boolean = false
 
     companion object {
+        private const val TAG = "FocusForegroundService"
         const val CHANNEL_ID = "focus_channel"
         const val NOTIFICATION_ID = 1001
+        const val DEBOUNCE_WINDOW_MS = 2000L
+
+        const val ACTION_START = "com.example.clamhustel.focus.START"
         const val ACTION_PAUSE = "com.example.clamhustel.focus.PAUSE"
         const val ACTION_RESUME = "com.example.clamhustel.focus.RESUME"
+        const val ACTION_SKIP_PHASE = "com.example.clamhustel.focus.SKIP_PHASE"
+        const val ACTION_END = "com.example.clamhustel.focus.END"
+
+        const val EXTRA_SESSION_ID = "SESSION_ID"
+        const val EXTRA_STARTED_AT = "STARTED_AT"
+        const val EXTRA_PLANNED_MIN = "PLANNED_MIN"
+        const val EXTRA_MODE = "MODE"
+        const val EXTRA_FOCUS_KIND = "FOCUS_KIND"
+        const val EXTRA_TASK_NAME = "TASK_NAME"
+        const val EXTRA_SUBJECT_ID = "SUBJECT_ID"
+        const val EXTRA_THEME_ID = "THEME_ID"
+        const val EXTRA_RESTORE = "RESTORE"
+
+        private val _serviceEvents = MutableSharedFlow<FocusServiceEvent>(extraBufferCapacity = 8)
+        val serviceEvents: SharedFlow<FocusServiceEvent> = _serviceEvents.asSharedFlow()
     }
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        collectorJob = serviceScope.launch {
+            launch {
+                focusRepository.blockedAppsFlow.collect { apps ->
+                    focusSessionManager.updateBlockedAppsCache(apps)
+                }
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_PAUSE -> {
-                if (pausedAt == null) {
-                    pausedAt = System.currentTimeMillis()
-                    focusSessionManager.pause()
-                }
+                focusSessionManager.pause()
+                persistCurrentState()
+                updateNotification(focusSessionManager.getState())
                 return START_NOT_STICKY
             }
             ACTION_RESUME -> {
-                pausedAt?.let { pauseStartedAt ->
-                    totalPausedMs += System.currentTimeMillis() - pauseStartedAt
-                    pausedAt = null
-                    focusSessionManager.resume()
+                focusSessionManager.resume()
+                persistCurrentState()
+                updateNotification(focusSessionManager.getState())
+                startSingleTimerLoop()
+                return START_NOT_STICKY
+            }
+            ACTION_SKIP_PHASE -> {
+                serviceScope.launch {
+                    handlePhaseTransition()
+                }
+                return START_NOT_STICKY
+            }
+            ACTION_END -> {
+                serviceScope.launch {
+                    completeAndStop(completed = false)
                 }
                 return START_NOT_STICKY
             }
         }
 
-        startedAt = intent?.getLongExtra("STARTED_AT", System.currentTimeMillis()) ?: System.currentTimeMillis()
-        plannedMin = intent?.getIntExtra("PLANNED_MIN", 25)
-            .takeIf { it != null && it > 0 } ?: 25
-        taskName = intent?.getStringExtra("TASK_NAME") ?: getString(R.string.app_name)
+        val isRestore = intent?.getBooleanExtra(EXTRA_RESTORE, false) == true
+        if (!isRestore) {
+            val plannedMin = intent?.getIntExtra(EXTRA_PLANNED_MIN, -1) ?: -1
+            if (plannedMin <= 0) {
+                Log.w(TAG, "Ignoring start with invalid plannedMin=$plannedMin")
+                stopSelf()
+                return START_NOT_STICKY
+            }
 
-        if (!focusSessionManager.isSessionActive()) {
-            focusSessionManager.start(startedAt, plannedMin)
+            val current = focusSessionManager.getState()
+            val requestedId = intent?.getStringExtra(EXTRA_SESSION_ID)
+            val alreadyRunningSameSession = current.state == FocusSessionState.RUNNING &&
+                (requestedId != null && requestedId == current.sessionId)
+
+            if (!alreadyRunningSameSession) {
+                val startedAt = intent?.getLongExtra(EXTRA_STARTED_AT, System.currentTimeMillis())
+                    ?: System.currentTimeMillis()
+                val mode = intent?.getStringExtra(EXTRA_MODE) ?: "normal"
+                val focusKind = intent?.getStringExtra(EXTRA_FOCUS_KIND) ?: "Pomodoro"
+                val taskName = intent?.getStringExtra(EXTRA_TASK_NAME)
+                    ?: getString(R.string.focus_session_default_name)
+                val subjectId = intent?.getStringExtra(EXTRA_SUBJECT_ID)
+                val themeId = intent?.getStringExtra(EXTRA_THEME_ID) ?: "default"
+
+                serviceScope.launch {
+                    val pomoConfig = runCatching { focusRepository.pomodoroConfigFlow.first() }
+                        .getOrDefault(current.pomodoroConfig)
+                    focusSessionManager.start(
+                        startedAt = startedAt,
+                        plannedMin = plannedMin,
+                        sessionId = requestedId,
+                        focusKind = focusKind,
+                        mode = mode,
+                        taskName = taskName,
+                        subjectId = subjectId,
+                        themeId = themeId,
+                        pomodoroPhase = PomodoroPhase.FOCUS,
+                        pomodoroCycle = 0,
+                        pomodoroConfig = pomoConfig
+                    )
+                    persistCurrentState()
+                    updateNotification(focusSessionManager.getState())
+                }
+            }
         }
 
-        val initialSec = max(0L, (startedAt + plannedMin * 60 * 1000L - System.currentTimeMillis()) / 1000).toInt()
-        val notification = createNotification(initialSec)
-        startForeground(NOTIFICATION_ID, notification)
+        usageRevokedNotified = false
+        val snapshot = focusSessionManager.getState()
+        val initialNotification = createNotification(snapshot)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(NOTIFICATION_ID, initialNotification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIFICATION_ID, initialNotification)
+        }
 
-        startTimerAndFallbackLoop()
-
+        startSingleTimerLoop()
         return START_NOT_STICKY
     }
 
-    private fun startTimerAndFallbackLoop() {
-        serviceScope.launch {
-            var lastUsageCheckTime = System.currentTimeMillis()
-            var lastBlockedPkg: String? = null
-            var lastBlockTime = 0L
-            val debounceWindowMs = 2000L
+    private fun startSingleTimerLoop() {
+        timerJob?.cancel()
+        timerJob = serviceScope.launch {
+            var lastUsageCheckElapsed = SystemClock.elapsedRealtime()
+            var lastPersistElapsed = SystemClock.elapsedRealtime()
 
             while (isActive) {
-                val now = System.currentTimeMillis()
-                val timerNow = pausedAt ?: now
-                val remainingSec = max(
-                    0L,
-                    (startedAt + plannedMin * 60 * 1000L + totalPausedMs - timerNow) / 1000
-                ).toInt()
+                val state = focusSessionManager.syncMonotonic()
+                updateNotification(state)
 
-                val notification = createNotification(remainingSec)
-                val manager = getSystemService(NotificationManager::class.java)
-                manager.notify(NOTIFICATION_ID, notification)
-
-                if (remainingSec <= 0) {
-                    focusSessionManager.completeManually()
+                if (state.state == FocusSessionState.COMPLETED) {
+                    if (state.focusKind == "Pomodoro") {
+                        handlePhaseTransition()
+                    } else {
+                        completeAndStop(completed = true)
+                        break
+                    }
+                } else if (state.state == FocusSessionState.BROKEN || state.state == FocusSessionState.IDLE) {
                     stopSelf()
                     break
                 }
 
-                if (!PermissionHelper.isAccessibilityEnabled(this@FocusForegroundService)) {
-                    if (now - lastUsageCheckTime >= 1500L) {
-                        lastUsageCheckTime = now
-                        checkUsageStatsFallback(lastBlockedPkg, lastBlockTime, debounceWindowMs)?.let { pkg ->
-                            lastBlockedPkg = pkg
-                            lastBlockTime = System.currentTimeMillis()
-                        }
+                val nowElapsed = SystemClock.elapsedRealtime()
+                if (nowElapsed - lastPersistElapsed >= 15_000L) {
+                    lastPersistElapsed = nowElapsed
+                    runCatching { activeFocusSessionStore.save(focusSessionManager.toPersistedSession()) }
+                }
+
+                if (focusSessionManager.isBlockingActive() &&
+                    !PermissionHelper.isAccessibilityEnabled(this@FocusForegroundService) &&
+                    PermissionHelper.isUsageAccessGranted(this@FocusForegroundService)
+                ) {
+                    if (nowElapsed - lastUsageCheckElapsed >= 1500L) {
+                        lastUsageCheckElapsed = nowElapsed
+                        checkUsageStatsFallback()
                     }
                 }
 
@@ -124,16 +238,120 @@ class FocusForegroundService : Service() {
         }
     }
 
-    @SuppressLint("WrongConstant")
-    private fun checkUsageStatsFallback(lastBlocked: String?, lastTime: Long, debounce: Long): String? {
+    private suspend fun handlePhaseTransition() {
+        val current = focusSessionManager.getState()
+        if (current.pomodoroPhase == PomodoroPhase.FOCUS) {
+            // Finalize backend focus record ONLY for actual focus minutes (never breaks!)
+            val focusMinutesSpent = ((current.phasePlannedSec - current.timeLeftSec) / 60).coerceAtLeast(1)
+            val sessionId = current.sessionId
+            if (!sessionId.isNullOrBlank() && !sessionId.startsWith("local_")) {
+                runCatching {
+                    focusRepository.endSession(
+                        sessionId = sessionId,
+                        completed = current.timeLeftSec <= 0,
+                        actualMin = focusMinutesSpent
+                    )
+                }.onFailure { err ->
+                    Log.w(TAG, "Failed to complete Pomodoro focus block on backend", err)
+                }
+            }
+            val next = focusSessionManager.advancePomodoroPhase()
+            _serviceEvents.tryEmit(FocusServiceEvent.PhaseChanged(next.pomodoroPhase, next.pomodoroCycle))
+            persistCurrentState()
+            updateNotification(next)
+        } else {
+            // Leaving break -> starting next Focus block on backend
+            var nextRemoteId: String? = null
+            runCatching {
+                val res = focusRepository.startSession(
+                    mode = current.mode,
+                    plannedMin = current.plannedMin,
+                    themeId = current.themeId,
+                    subjectId = current.subjectId,
+                    taskName = current.taskName
+                )
+                nextRemoteId = res._id
+            }.onFailure { err ->
+                Log.w(TAG, "Failed to start next Pomodoro focus block on backend", err)
+            }
+            val next = focusSessionManager.advancePomodoroPhase(newSessionId = nextRemoteId)
+            _serviceEvents.tryEmit(FocusServiceEvent.PhaseChanged(next.pomodoroPhase, next.pomodoroCycle))
+            persistCurrentState()
+            updateNotification(next)
+        }
+    }
+
+    private suspend fun completeAndStop(completed: Boolean) {
+        timerJob?.cancel()
+        val state = focusSessionManager.getState()
+        val elapsedFocusSec = if (state.pomodoroPhase == PomodoroPhase.FOCUS) {
+            (state.phasePlannedSec - state.timeLeftSec).coerceAtLeast(0)
+        } else {
+            0
+        }
+        val actualMin = if (state.pomodoroPhase == PomodoroPhase.FOCUS) {
+            (elapsedFocusSec / 60).coerceAtLeast(1)
+        } else {
+            0
+        }
+
+        if (completed) {
+            focusSessionManager.completeManually()
+        } else {
+            focusSessionManager.requestEndEarly()
+        }
+
+        var response: FocusSessionResponse? = null
+        var syncFailed = false
+        val sessionId = state.sessionId
+        if (!sessionId.isNullOrBlank() && !sessionId.startsWith("local_") && state.pomodoroPhase == PomodoroPhase.FOCUS) {
+            runCatching {
+                response = focusRepository.endSession(sessionId, completed, actualMin)
+            }.onFailure { err ->
+                syncFailed = true
+                Log.e(TAG, "Failed to sync focus end to backend", err)
+            }
+        } else if (sessionId?.startsWith("local_") == true) {
+            syncFailed = true
+        }
+
+        val finalResult = response ?: FocusSessionResponse(
+            _id = sessionId ?: "local_${System.currentTimeMillis()}",
+            userId = "local",
+            mode = state.mode,
+            plannedMin = state.plannedMin,
+            startedAt = Instant.ofEpochMilli(state.startedAt.takeIf { it > 0 } ?: System.currentTimeMillis()).toString(),
+            endedAt = Instant.now().toString(),
+            completed = completed,
+            actualMin = actualMin,
+            distractionCount = state.distractionCount,
+            status = if (completed) "completed" else "broken",
+            subjectId = state.subjectId,
+            taskName = state.taskName
+        )
+
+        runCatching { activeFocusSessionStore.clear() }
+        _serviceEvents.tryEmit(FocusServiceEvent.SessionCompleted(finalResult, syncFailed))
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun checkUsageStatsFallback() {
         try {
-            val usageStatsManager = getSystemService(USAGE_STATS_SERVICE) as? UsageStatsManager ?: return null
+            val usageStatsManager = getSystemService(USAGE_STATS_SERVICE) as? UsageStatsManager ?: return
             val endTime = System.currentTimeMillis()
             val startTime = endTime - 3000L
-            val events = usageStatsManager.queryEvents(startTime, endTime) ?: return null
+            val events = usageStatsManager.queryEvents(startTime, endTime)
+            if (events == null) {
+                if (!usageRevokedNotified && !PermissionHelper.isUsageAccessGranted(this)) {
+                    usageRevokedNotified = true
+                    _serviceEvents.tryEmit(FocusServiceEvent.UsageAccessRevoked("Usage Access permission was revoked."))
+                }
+                return
+            }
+
             val event = UsageEvents.Event()
             var latestPkg: String? = null
-
             while (events.hasNextEvent()) {
                 events.getNextEvent(event)
                 if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
@@ -142,23 +360,60 @@ class FocusForegroundService : Service() {
             }
 
             if (latestPkg != null && focusSessionManager.shouldBlock(latestPkg)) {
-                val now = System.currentTimeMillis()
-                if (latestPkg == lastBlocked && (now - lastTime) < debounce) {
-                    return null
+                val nowElapsed = SystemClock.elapsedRealtime()
+                if (latestPkg == lastBlockedPkg && (nowElapsed - lastBlockElapsedMs) < DEBOUNCE_WINDOW_MS) {
+                    return
+                }
+                lastBlockedPkg = latestPkg
+                lastBlockElapsedMs = nowElapsed
+
+                focusSessionManager.addDistraction()
+                val label = focusSessionManager.resolveAppLabel(latestPkg)
+                val state = focusSessionManager.getState()
+                serviceScope.launch {
+                    runCatching { activeFocusSessionStore.save(focusSessionManager.toPersistedSession()) }
+                    val sessionId = state.sessionId
+                    if (!sessionId.isNullOrBlank() && !sessionId.startsWith("local_")) {
+                        runCatching {
+                            focusRepository.submitDistractions(
+                                sessionId,
+                                listOf(DistractionItemDto(latestPkg, label, Instant.now().toString()))
+                            )
+                        }.onFailure { err ->
+                            Log.w(TAG, "Failed to log UsageStats distraction attempt", err)
+                        }
+                    }
                 }
 
-                val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val homeIntent = Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_HOME)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 startActivity(homeIntent)
 
-                val intent = Intent(this, BlockActivity::class.java).apply {
+                val blockIntent = Intent(this, BlockActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    putExtra("BLOCKED_PACKAGE", latestPkg)
+                    putExtra(BlockActivity.EXTRA_BLOCKED_PACKAGE, latestPkg)
+                    putExtra(BlockActivity.EXTRA_BLOCKED_LABEL, label)
+                    putExtra(BlockActivity.EXTRA_TASK_NAME, state.taskName)
+                    putExtra(BlockActivity.EXTRA_TIME_LEFT_SEC, state.timeLeftSec)
                 }
-                startActivity(intent)
-                return latestPkg
+                startActivity(blockIntent)
             }
-        } catch (_: Exception) {}
-        return null
+        } catch (sec: SecurityException) {
+            Log.w(TAG, "UsageStats permission missing or revoked", sec)
+            if (!usageRevokedNotified) {
+                usageRevokedNotified = true
+                _serviceEvents.tryEmit(FocusServiceEvent.UsageAccessRevoked("Usage Access permission is unavailable."))
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "UsageStats fallback check failed", e)
+        }
+    }
+
+    private fun persistCurrentState() {
+        serviceScope.launch {
+            runCatching { activeFocusSessionStore.save(focusSessionManager.toPersistedSession()) }
+        }
     }
 
     private fun createNotificationChannel() {
@@ -169,36 +424,74 @@ class FocusForegroundService : Service() {
         ).apply {
             description = "Active focus session timer"
         }
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(channel)
+        getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
     }
 
-    private fun createNotification(seconds: Int): android.app.Notification {
-        val min = seconds / 60
-        val sec = seconds % 60
-        val timeStr = String.format("%02d:%02d", min, sec)
+    private fun updateNotification(state: FocusSessionSessionState) {
+        getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, createNotification(state))
+    }
 
-        val title = getString(R.string.focus_notification_title, taskName)
-        val text = getString(R.string.focus_notification_text, timeStr)
+    private fun createNotification(state: FocusSessionSessionState): Notification {
+        val sec = state.timeLeftSec.coerceAtLeast(0)
+        val timeStr = String.format(Locale.getDefault(), "%02d:%02d", sec / 60, sec % 60)
 
-        val intent = Intent(this, MainActivity::class.java).apply {
+        val phaseLabel = when {
+            state.focusKind == "Deep Focus" -> if (state.mode == "strict") "Deep Focus (Strict)" else "Deep Focus"
+            state.pomodoroPhase == PomodoroPhase.SHORT_BREAK -> "Short Break"
+            state.pomodoroPhase == PomodoroPhase.LONG_BREAK -> "Long Break"
+            else -> "Focus · Cycle ${state.pomodoroCycle + 1}/${state.totalFocusCycles}"
+        }
+        val title = "${state.taskName.ifBlank { getString(R.string.focus_session_default_name) }} · $phaseLabel"
+        val body = if (state.state == FocusSessionState.PAUSED) {
+            "Paused · $timeStr remaining"
+        } else {
+            getString(R.string.focus_notification_text, timeStr)
+        }
+
+        val openAppIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
-        val pendingIntent = PendingIntent.getActivity(
-            this, 0, intent,
+        val contentPi = PendingIntent.getActivity(
+            this, 0, openAppIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
-            .setContentText(text)
+            .setContentText(body)
             .setSmallIcon(R.drawable.ic_logo)
-            .setContentIntent(pendingIntent)
+            .setContentIntent(contentPi)
             .setOngoing(true)
-            .build()
+            .setOnlyAlertOnce(true)
+
+        if (state.mode != "strict") {
+            val toggleAction = if (state.state == FocusSessionState.PAUSED) ACTION_RESUME else ACTION_PAUSE
+            val toggleLabel = if (state.state == FocusSessionState.PAUSED) "Resume" else "Pause"
+            val togglePi = PendingIntent.getService(
+                this,
+                1,
+                Intent(this, FocusForegroundService::class.java).setAction(toggleAction),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(0, toggleLabel, togglePi)
+
+            if (state.focusKind == "Pomodoro" && state.pomodoroPhase.isBreak) {
+                val skipPi = PendingIntent.getService(
+                    this,
+                    2,
+                    Intent(this, FocusForegroundService::class.java).setAction(ACTION_SKIP_PHASE),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                builder.addAction(0, "Skip Break", skipPi)
+            }
+        }
+
+        return builder.build()
     }
 
     override fun onDestroy() {
+        timerJob?.cancel()
+        collectorJob?.cancel()
         serviceJob.cancel()
         super.onDestroy()
     }

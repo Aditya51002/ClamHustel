@@ -1,7 +1,10 @@
 package com.example.clamhustel.feature.focus.domain
 
 enum class PomodoroPhase {
-    FOCUS, SHORT_BREAK, LONG_BREAK
+    FOCUS, SHORT_BREAK, LONG_BREAK;
+
+    val isBreak: Boolean
+        get() = this == SHORT_BREAK || this == LONG_BREAK
 }
 
 data class PomodoroState(
@@ -25,6 +28,16 @@ class PomodoroEngine(
 
     fun getState(): PomodoroState = state
 
+    fun restore(phase: PomodoroPhase, timeLeftSec: Int, isRunning: Boolean, cycleCount: Int): PomodoroState {
+        state = PomodoroState(
+            phase = phase,
+            timeLeftSec = timeLeftSec.coerceAtLeast(0),
+            isRunning = isRunning,
+            cycleCount = cycleCount.coerceAtLeast(0)
+        )
+        return state
+    }
+
     fun start(): PomodoroState {
         state = state.copy(isRunning = true)
         return state
@@ -32,6 +45,16 @@ class PomodoroEngine(
 
     fun pause(): PomodoroState {
         state = state.copy(isRunning = false)
+        return state
+    }
+
+    fun reset(): PomodoroState {
+        state = PomodoroState(
+            phase = PomodoroPhase.FOCUS,
+            timeLeftSec = config.focusMin * 60,
+            isRunning = false,
+            cycleCount = 0
+        )
         return state
     }
 
@@ -53,10 +76,11 @@ class PomodoroEngine(
     }
 
     private fun transitionToNextPhase() {
+        val cyclesTarget = config.cyclesBeforeLongBreak.coerceAtLeast(1)
         when (state.phase) {
             PomodoroPhase.FOCUS -> {
                 val nextCycles = state.cycleCount + 1
-                if (nextCycles >= config.cyclesBeforeLongBreak) {
+                if (nextCycles >= cyclesTarget) {
                     state = state.copy(
                         phase = PomodoroPhase.LONG_BREAK,
                         timeLeftSec = config.longBreakMin * 60,
