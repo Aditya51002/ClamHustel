@@ -48,7 +48,7 @@ exports.generateScheduleSchema = z.object({
     taskIds: z.array(objectIdSchema).optional(),
     availability: z.array(availabilityWindowSchema).min(1),
     maxDailyMinutes: z.number().int().min(15).max(960).nullable().optional(),
-    preferredStudyPeriod: z.enum(['morning', 'afternoon', 'evening', 'flexible']).optional(),
+    preferredStudyPeriod: z.enum(['morning', 'afternoon', 'evening', 'night', 'flexible']).optional(),
     breakMinutes: z.number().int().min(0).max(60).optional(),
     preferredSessionMinutes: z.number().int().min(15).max(240).optional(),
     requirements: z.string().trim().max(2000).optional(),

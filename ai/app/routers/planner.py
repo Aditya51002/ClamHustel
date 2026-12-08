@@ -72,7 +72,7 @@ class PlannerRequest(BaseModel):
     startDate: Optional[str] = None
     targetExamDate: Optional[str] = None
     maxDailyMinutes: Optional[int] = Field(default=None, ge=15, le=960)
-    preferredStudyPeriod: Optional[Literal["morning", "afternoon", "evening", "flexible"]] = None
+    preferredStudyPeriod: Optional[Literal["morning", "afternoon", "evening", "night", "flexible"]] = None
     breakMinutes: Optional[int] = Field(default=None, ge=0, le=60)
     preferredSessionMinutes: Optional[int] = Field(default=None, ge=15, le=240)
     requirements: Optional[str] = None

@@ -210,4 +210,14 @@ class PlanPreviewViewModelTest {
         }
         setDayTimeWindow(enabledDay, startMin, endMin)
     }
+
+    @Test
+    fun `generatePlan with no subjects shows message and skips the request`() = runTest {
+        advanceUntilIdle()
+
+        viewModel.generatePlan()
+
+        assertEquals("Add at least one subject in the Subjects tab first.", viewModel.uiState.value.errorMessage)
+        coVerify(exactly = 0) { studyRepository.generateAiPlanDraft(any()) }
+    }
 }

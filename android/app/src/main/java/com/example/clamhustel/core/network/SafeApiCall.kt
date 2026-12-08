@@ -12,22 +12,7 @@ suspend fun <T> safeApiCall(
     try {
         Result.Success(apiCall())
     } catch (e: HttpException) {
-        val errorBody = e.response()?.errorBody()?.string()
-        var code = "HTTP_ERROR"
-        var message = "Something went wrong. Please try again."
-
-        if (errorBody != null) {
-            try {
-                val json = Json { ignoreUnknownKeys = true }
-                val parsedError = json.decodeFromString<ErrorResponse>(errorBody)
-                parsedError.error?.let {
-                    code = it.code ?: code
-                    message = it.message ?: message
-                }
-            } catch (ex: Exception) {
-                // Failed to parse, use defaults
-            }
-        }
+        val (code, message) = e.parseError()
         Result.Error(code, message)
     } catch (e: IOException) {
         Result.Error("NETWORK_ERROR", "Please check your internet connection")
@@ -35,3 +20,15 @@ suspend fun <T> safeApiCall(
         Result.Error("UNKNOWN_ERROR", e.message ?: "An unexpected error occurred")
     }
 }
+
+fun HttpException.parseError(): Pair<String, String> {
+    val parsed = runCatching {
+        Json { ignoreUnknownKeys = true }
+            .decodeFromString<ErrorResponse>(response()?.errorBody()?.string().orEmpty()).error
+    }.getOrNull()
+    return (parsed?.code ?: "HTTP_ERROR") to (parsed?.message ?: "Something went wrong. Please try again.")
+}
+
+/** For callers that catch exceptions directly: the server's message instead of "HTTP 400". */
+val Throwable.userMessage: String?
+    get() = if (this is HttpException) parseError().second else localizedMessage

@@ -7,6 +7,7 @@ import com.example.clamhustel.core.network.GenerateScheduleRequest
 import com.example.clamhustel.core.network.Result
 import com.example.clamhustel.core.network.SessionRequest
 import com.example.clamhustel.core.network.StudyPlanDto
+import com.example.clamhustel.core.network.userMessage
 import com.example.clamhustel.feature.study.data.StudyRepository
 import com.example.clamhustel.feature.study.data.local.StudySessionEntity
 import com.example.clamhustel.feature.study.data.local.SubjectEntity
@@ -393,7 +394,12 @@ class PlanPreviewViewModel @Inject constructor(
             return
         }
 
-        if (state.subjects.isNotEmpty() && state.selectedSubjectIds.isEmpty()) {
+        if (state.subjects.isEmpty()) {
+            _uiState.update { it.copy(errorMessage = "Add at least one subject in the Subjects tab first.") }
+            return
+        }
+
+        if (state.selectedSubjectIds.isEmpty()) {
             _uiState.update { it.copy(errorMessage = "Select at least one subject to prepare.") }
             return
         }
@@ -426,7 +432,7 @@ class PlanPreviewViewModel @Inject constructor(
                     }?.remoteId
                 }.distinct()
 
-                if (state.subjects.isNotEmpty() && syncedSubjectIds.isEmpty()) {
+                if (syncedSubjectIds.isEmpty()) {
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -524,7 +530,7 @@ class PlanPreviewViewModel @Inject constructor(
                 loadPlanHistory()
             } catch (e: Exception) {
                 _uiState.update {
-                    it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to generate study plan")
+                    it.copy(isLoading = false, errorMessage = e.userMessage ?: "Failed to generate study plan")
                 }
             }
         }
@@ -556,7 +562,7 @@ class PlanPreviewViewModel @Inject constructor(
                 }
             } catch (e: Exception) {
                 _uiState.update {
-                    it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to generate schedule")
+                    it.copy(isLoading = false, errorMessage = e.userMessage ?: "Failed to generate schedule")
                 }
             }
         }
@@ -641,7 +647,7 @@ class PlanPreviewViewModel @Inject constructor(
                 onAccepted()
             } catch (e: Exception) {
                 _uiState.update {
-                    it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to accept study plan")
+                    it.copy(isLoading = false, errorMessage = e.userMessage ?: "Failed to accept study plan")
                 }
             }
         }
@@ -668,7 +674,7 @@ class PlanPreviewViewModel @Inject constructor(
                 loadPlanHistory()
             } catch (e: Exception) {
                 _uiState.update {
-                    it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to reject plan")
+                    it.copy(isLoading = false, errorMessage = e.userMessage ?: "Failed to reject plan")
                 }
             }
         }
