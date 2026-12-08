@@ -29,7 +29,8 @@ async def generate_quiz(request: QuizRequest):
         "difficulty": request.difficulty,
         "count": request.count
     }
-    response = await generate_json("quiz", variables, QuizResponse)
+    # Hard questions with explanations overflow the default limit and arrive as cut-off JSON.
+    response = await generate_json("quiz", variables, QuizResponse, max_output_tokens=8192)
 
     # Validation: ensure 4 options and correctIndex valid
     valid_questions = []

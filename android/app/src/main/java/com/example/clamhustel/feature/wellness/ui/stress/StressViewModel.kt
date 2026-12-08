@@ -61,6 +61,10 @@ class StressViewModel @Inject constructor(
         }
     }
 
+    fun previousQuestion() {
+        _contentState.update { it.copy(currentQuestionIndex = (it.currentQuestionIndex - 1).coerceAtLeast(0)) }
+    }
+
     private fun submitAssessment(answers: List<Int>) {
         viewModelScope.launch {
             _contentState.update { it.copy(isSubmitting = true) }

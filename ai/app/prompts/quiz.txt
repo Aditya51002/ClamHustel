@@ -1,7 +1,9 @@
 Generate a multiple-choice quiz.
 Subject: {subjectName}
 Topic: {topic}
-Difficulty: {difficulty}
+Difficulty: {difficulty} on a scale of 1 to 5
+(1 = very easy recall, 2 = easy, 3 = applying concepts, 4 = hard multi-step reasoning, 5 = very hard, exam-challenge level).
+Every question must match this difficulty.
 Count: {count}
 
 Return valid JSON with 'questions' array.

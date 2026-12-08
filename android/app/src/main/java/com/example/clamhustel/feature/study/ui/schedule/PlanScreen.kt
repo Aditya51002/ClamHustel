@@ -2,6 +2,8 @@ package com.example.clamhustel.feature.study.ui.schedule
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +39,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -65,6 +66,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -161,38 +163,41 @@ fun PlanScreen(
                 .padding(horizontal = GlassSpacing.ScreenHorizontal),
             verticalArrangement = Arrangement.spacedBy(GlassSpacing.Space10)
         ) {
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space8),
-                contentPadding = PaddingValues(vertical = GlassSpacing.Space4)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = GlassSpacing.Space8),
+                horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Space8)
             ) {
-                items(days, key = { it.toString() }) { date ->
+                days.forEach { date ->
                     val selected = date == uiState.selectedDate
-                    FilterChip(
-                        selected = selected,
-                        onClick = { viewModel.setSelectedDate(date) },
-                        label = {
-                            Text(
-                                text = date.format(DateTimeFormatter.ofPattern("EEE d", Locale.getDefault())),
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                    val textColor = if (selected) Glass.colors.accentAlt else Glass.colors.textSecondary
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(GlassShapes.Button)
+                            .background(if (selected) Glass.colors.surfaceFocal else Glass.colors.surfaceRaised)
+                            .border(
+                                GlassSpacing.Space1,
+                                if (selected) Glass.colors.accent else Glass.colors.borderSubtle,
+                                GlassShapes.Button
                             )
-                        },
-                        leadingIcon = if (selected) {
-                            { Icon(Icons.Default.Check, contentDescription = stringResource(R.string.study_selected_date)) }
-                        } else null,
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = Glass.colors.surfaceRaised,
-                            labelColor = Glass.colors.textSecondary,
-                            selectedContainerColor = Glass.colors.surfaceFocal,
-                            selectedLabelColor = Glass.colors.accentAlt
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = selected,
-                            borderColor = Glass.colors.borderSubtle,
-                            selectedBorderColor = Glass.colors.accent
+                            .selectable(selected = selected, role = Role.Tab) { viewModel.setSelectedDate(date) }
+                            .padding(vertical = GlassSpacing.ItemGap),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = date.format(DateTimeFormatter.ofPattern("EEE", Locale.getDefault())),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = textColor,
+                            maxLines = 1,
+                            softWrap = false
                         )
-                    )
+                        Text(
+                            text = date.dayOfMonth.toString(),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            color = textColor
+                        )
+                    }
                 }
             }
 

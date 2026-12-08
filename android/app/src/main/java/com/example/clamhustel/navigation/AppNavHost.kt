@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,6 +29,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -51,6 +53,7 @@ import com.example.clamhustel.core.designsystem.glass.LocalHazeState
 import com.example.clamhustel.core.designsystem.glass.LocalTopBarClearance
 import com.example.clamhustel.core.designsystem.glass.ambientGlow
 import com.example.clamhustel.core.designsystem.glass.backdropGlass
+import com.example.clamhustel.core.designsystem.glass.rememberBackdropBlurSupported
 import com.example.clamhustel.core.designsystem.glass.dockOverlayBottomClearance
 import com.example.clamhustel.core.designsystem.glass.hazeSource
 import com.example.clamhustel.core.designsystem.network.ConnectivityMonitor
@@ -271,6 +274,14 @@ fun AppNavHost(
                     }
                 }
 
+                // Blurs the whole screen behind the drawer, including the top bar and dock.
+                val drawerBlurSupported = rememberBackdropBlurSupported()
+                val drawerBlur by animateDpAsState(
+                    targetValue = if (drawerBlurSupported && drawerState.targetValue == DrawerValue.Open) 18.dp else 0.dp,
+                    animationSpec = tween(220),
+                    label = "drawerBlur"
+                )
+
                 ModalNavigationDrawer(
                     drawerState = drawerState,
                     gesturesEnabled = showDock,
@@ -278,18 +289,18 @@ fun AppNavHost(
                     drawerContent = {
                         ModalDrawerSheet(
                             modifier = Modifier
-                                .fillMaxWidth(0.84f)
-                                .widthIn(max = 360.dp)
+                                .fillMaxWidth(0.76f)
+                                .widthIn(max = 320.dp)
                                 .shadow(
-                                    elevation = tokens.drawerShadowElevation,
+                                    // A shadow would show through the see-through panel as a grey smudge.
+                                    elevation = if (drawerBlurSupported) 0.dp else tokens.drawerShadowElevation,
                                     shape = GlassShapes.DrawerSheet,
                                     clip = false
                                 )
                                 .backdropGlass(
-                                    state = mainHazeState,
+                                    state = null,
                                     shape = GlassShapes.DrawerSheet,
-                                    tint = tokens.drawerTintTop,
-                                    fallbackColor = tokens.drawerFallbackSurface,
+                                    fallbackColor = if (drawerBlurSupported) Color.Transparent else tokens.drawerFallbackSurface,
                                     borderTop = tokens.chromeHighlight,
                                     borderBottom = tokens.chromeBorder,
                                     borderWidth = GlassSpacing.Space1,
@@ -322,7 +333,7 @@ fun AppNavHost(
                         else -> ""
                     }
 
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    Box(modifier = Modifier.fillMaxSize().blur(drawerBlur)) {
                         CompositionLocalProvider(
                             LocalDockVisible provides showDock,
                             LocalHazeState provides mainHazeState,

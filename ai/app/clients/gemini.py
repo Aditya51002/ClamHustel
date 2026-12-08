@@ -22,13 +22,13 @@ def _read_prompt(prompt_name: str, variables: dict) -> str:
         content = content.replace(f"{{{k}}}", str(v))
     return content
 
-async def generate_json(prompt_name: str, variables: dict, response_model: type[BaseModel]) -> BaseModel:
+async def generate_json(prompt_name: str, variables: dict, response_model: type[BaseModel], max_output_tokens: int | None = None) -> BaseModel:
     prompt_text = _read_prompt(prompt_name, variables)
 
     config = types.GenerateContentConfig(
         response_mime_type="application/json",
         response_schema=response_model,
-        max_output_tokens=settings.MAX_OUTPUT_TOKENS,
+        max_output_tokens=max_output_tokens or settings.MAX_OUTPUT_TOKENS,
         temperature=0.2,
     )
 

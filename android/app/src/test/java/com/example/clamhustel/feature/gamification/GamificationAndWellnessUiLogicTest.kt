@@ -78,6 +78,12 @@ class GamificationAndWellnessUiLogicTest {
         val collector = launch { vm.uiState.collect {} }
         advanceUntilIdle()
 
+        vm.previousQuestion() // no-op on the first question
+        vm.answerQuestion(3)
+        vm.previousQuestion()
+        advanceUntilIdle()
+        assertEquals(0, (vm.uiState.value as UiState.Content<StressUiContent>).data.currentQuestionIndex)
+
         for (i in 0 until 10) {
             vm.answerQuestion(1)
         }

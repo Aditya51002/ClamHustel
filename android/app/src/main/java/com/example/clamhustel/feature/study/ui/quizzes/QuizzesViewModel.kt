@@ -123,9 +123,9 @@ class QuizzesViewModel @Inject constructor(
     }
 
     fun selectAnswer(questionIndex: Int, optionIndex: Int) {
+        // A new map is required: mutating the old one makes an "equal" state that StateFlow never emits.
         _uiState.update {
-            it.selectedAnswers[questionIndex] = optionIndex
-            it.copy()
+            it.copy(selectedAnswers = (it.selectedAnswers + (questionIndex to optionIndex)).toMutableMap())
         }
     }
 

@@ -60,7 +60,7 @@ Open the `android/` directory in Android Studio. Ensure you create a `local.prop
 | Variable | Description | Default |
 | --- | --- | --- |
 | `GEMINI_API_KEY` | Google Gemini API key | required |
-| `GEMINI_MODEL` | Gemini model identifier | gemini-1.5-flash |
+| `GEMINI_MODEL` | Gemini model identifier | gemini-3.5-flash-lite |
 | `SERVICE_KEY` | Internal shared service key | required |
 
 ---

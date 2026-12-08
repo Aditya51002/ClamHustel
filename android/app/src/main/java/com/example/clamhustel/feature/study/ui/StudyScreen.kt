@@ -1,25 +1,29 @@
 package com.example.clamhustel.feature.study.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import com.example.clamhustel.core.designsystem.glass.LocalTopBarClearance
-import com.example.clamhustel.ui.theme.GlassSpacing
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.clamhustel.R
+import com.example.clamhustel.core.designsystem.component.IconTab
 import com.example.clamhustel.feature.study.data.local.StudySessionEntity
 import com.example.clamhustel.feature.study.ui.quizzes.QuizPlayerScreen
 import com.example.clamhustel.feature.study.ui.quizzes.QuizResultScreen
 import com.example.clamhustel.feature.study.ui.quizzes.QuizzesScreen
+import com.example.clamhustel.feature.study.ui.quizzes.QuizzesViewModel
 import com.example.clamhustel.feature.study.ui.schedule.PlanPreviewScreen
 import com.example.clamhustel.feature.study.ui.schedule.PlanScreen
 import com.example.clamhustel.feature.study.ui.subjects.SubjectsScreen
@@ -36,6 +40,8 @@ fun StudyScreen(
     onNestedRouteChanged: (String?) -> Unit = {}
 ) {
     val studyNavController = rememberNavController()
+    // One instance for all three quiz screens, so the player and result see the generated quiz.
+    val quizzesViewModel: QuizzesViewModel = hiltViewModel()
     val currentEntry by studyNavController.currentBackStackEntryAsState()
     val currentRoute = currentEntry?.destination?.route
     val tabs = listOf(
@@ -43,6 +49,12 @@ fun StudyScreen(
         "tasks" to stringResource(R.string.study_tab_tasks),
         "subjects" to stringResource(R.string.study_tab_subjects),
         "quizzes" to stringResource(R.string.study_tab_quizzes)
+    )
+    val tabIcons = listOf(
+        Icons.Default.DateRange,
+        Icons.Default.Checklist,
+        Icons.AutoMirrored.Filled.MenuBook,
+        Icons.Default.Quiz
     )
     val selectedTab = tabs.indexOfFirst { it.first == currentRoute }.coerceAtLeast(0)
 
@@ -62,55 +74,33 @@ fun StudyScreen(
     }
 
     val tabRoutes = remember { tabs.map { it.first } }
-    val useScrollableTabs = LocalDensity.current.fontScale >= 1.2f ||
-        LocalConfiguration.current.screenWidthDp < 360
-
     Column(modifier = Modifier.fillMaxSize()) {
         if (currentRoute == null || currentRoute in tabRoutes) {
             val tabItems: @Composable () -> Unit = {
                 tabs.forEachIndexed { index, (route, title) ->
-                    Tab(
+                    IconTab(
                         selected = selectedTab == index,
+                        title = title,
+                        icon = tabIcons[index],
                         onClick = {
                             studyNavController.navigate(route) {
                                 popUpTo(studyNavController.graph.startDestinationId) { saveState = true }
                                 launchSingleTop = true
                                 restoreState = true
                             }
-                        },
-                        text = {
-                            Text(
-                                text = title,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        selectedContentColor = Glass.colors.accent,
-                        unselectedContentColor = Glass.colors.textSecondary
+                        }
                     )
                 }
             }
-            if (useScrollableTabs) {
-                PrimaryScrollableTabRow(
-                    selectedTabIndex = selectedTab,
-                    modifier = Modifier.padding(top = LocalTopBarClearance.current),
-                    containerColor = Color.Transparent,
-                    contentColor = Glass.colors.textPrimary,
-                    edgePadding = GlassSpacing.ScreenHorizontal,
-                    divider = { HorizontalDivider(color = Glass.colors.borderSubtle) },
-                    tabs = tabItems
-                )
-            } else {
-                PrimaryTabRow(
-                    selectedTabIndex = selectedTab,
-                    modifier = Modifier.padding(top = LocalTopBarClearance.current),
-                    containerColor = Color.Transparent,
-                    contentColor = Glass.colors.textPrimary,
-                    divider = { HorizontalDivider(color = Glass.colors.borderSubtle) },
-                    tabs = tabItems
-                )
-            }
+            PrimaryTabRow(
+                selectedTabIndex = selectedTab,
+                modifier = Modifier.padding(top = LocalTopBarClearance.current),
+                containerColor = Color.Transparent,
+                contentColor = Glass.colors.textPrimary,
+                indicator = {},
+                divider = { HorizontalDivider(color = Glass.colors.borderSubtle) },
+                tabs = tabItems
+            )
         }
 
         NavHost(
@@ -130,6 +120,7 @@ fun StudyScreen(
             composable("subjects") { SubjectsScreen(snackbarHostState = snackbarHostState) }
             composable("quizzes") {
                 QuizzesScreen(
+                    viewModel = quizzesViewModel,
                     onStartQuiz = { studyNavController.navigate("quiz_player") }
                 )
             }
@@ -140,12 +131,14 @@ fun StudyScreen(
             }
             composable("quiz_player") {
                 QuizPlayerScreen(
+                    viewModel = quizzesViewModel,
                     onFinished = { studyNavController.navigate("quiz_result") }
                 )
             }
             composable("quiz_result") {
                 QuizResultScreen(
-                    onDone = { studyNavController.popBackStack() }
+                    viewModel = quizzesViewModel,
+                    onDone = { studyNavController.popBackStack("quizzes", inclusive = false) }
                 )
             }
         }
