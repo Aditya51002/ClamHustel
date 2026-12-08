@@ -859,7 +859,8 @@ exports.completeSession = async (id, userId, options = {}, now = new Date()) => 
     sessionId: String(completedDoc._id),
     scheduledDurationMin: completedDoc.durationMin,
     lateStartMinutes,
-    xpEarned
+    xpEarned,
+    skipXp: true // already awarded above; a second insert would abort the listener's transaction
   });
 
   return {

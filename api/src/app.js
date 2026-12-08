@@ -49,6 +49,7 @@ app.use('/api/v1/pomodoro', require('./modules/pomodoro/pomodoro.routes'));
 app.use('/api/v1/quizzes', require('./modules/quizzes/quiz.routes'));
 app.use('/api/v1/progress', require('./modules/progress/progress.routes'));
 app.use('/api/v1/focus', require('./modules/focus/focus.routes'));
+app.use('/api/v1/gamification', require('./modules/gamification/gamification.routes'));
 
 // 404 Handler
 app.all('*', (req, res, next) => {

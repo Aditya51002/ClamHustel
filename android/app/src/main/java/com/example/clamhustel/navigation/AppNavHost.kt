@@ -207,6 +207,8 @@ fun AppNavHost(
                 }
 
                 LaunchedEffect(mainRoute) {
+                    // XP earned on other screens must show as soon as the user is back on Home.
+                    if (mainRoute == Screen.Home.route) homeViewModel.loadOverview()
                     if (mainRoute == AppRoutes.Profile) {
                         wasInProfile = true
                     } else if (wasInProfile) {

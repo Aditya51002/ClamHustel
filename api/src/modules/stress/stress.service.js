@@ -1,5 +1,7 @@
 const StressAssessment = require('./stress.model');
 const pss10Data = require('../../data/pss10.json');
+const eventBus = require('../../events/bus');
+const eventTypes = require('../../events/types');
 
 exports.getAssessmentItems = () => {
   return pss10Data.items;
@@ -28,5 +30,7 @@ exports.scoreAssessment = (answers) => {
 
 exports.saveAssessment = async (userId, answers) => {
   const { score, band } = exports.scoreAssessment(answers);
-  return await StressAssessment.create({ userId, answers, score, band });
+  const assessment = await StressAssessment.create({ userId, answers, score, band });
+  eventBus.emit(eventTypes.ASSESSMENT_COMPLETED, { userId, assessmentId: assessment._id });
+  return assessment;
 };

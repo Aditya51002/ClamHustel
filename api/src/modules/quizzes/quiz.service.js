@@ -68,7 +68,7 @@ exports.submitAttempt = async (quizId, userId, answers, durationSec) => {
     durationSec
   });
 
-  eventBus.emit(eventTypes.QUIZ_SUBMITTED, { userId, quizId, score });
+  eventBus.emit(eventTypes.QUIZ_SUBMITTED, { userId, quizId, attemptId: String(attempt._id), score, correctCount });
 
   return {
     score,
