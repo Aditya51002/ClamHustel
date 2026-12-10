@@ -126,7 +126,15 @@ fun ProfileScreen(
             titleContentColor = MaterialTheme.colorScheme.onSurface,
             textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             title = { Text(stringResource(R.string.log_out)) },
-            text = { Text(stringResource(R.string.logout_confirmation)) },
+            text = {
+                    Column {
+                        Text(stringResource(R.string.logout_confirmation))
+                        if (state.hasUnsyncedChanges) {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Text("Warning: You have unsynced changes that will be lost!", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                },
             confirmButton = {
                 TextButton(onClick = {
                     showLogoutDialog = false

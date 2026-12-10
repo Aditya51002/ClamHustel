@@ -16,6 +16,8 @@ import com.example.clamhustel.core.offline.OfflineSyncCoordinator
 import com.example.clamhustel.core.offline.PendingSyncEnqueuer
 import com.example.clamhustel.core.offline.SyncOpType
 import com.example.clamhustel.core.offline.UpdateMeSyncPayload
+import com.example.clamhustel.feature.auth.domain.AuthRepository
+import com.example.clamhustel.core.session.SessionCleaner
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
@@ -33,7 +35,8 @@ data class ProfileUiState(
     val pomodoroCycles: Int = 4,
     val notificationPrefs: NotificationPreferencesSnapshot = NotificationPreferencesSnapshot(),
     val errorMessage: String? = null,
-    val successMessage: String? = null
+    val successMessage: String? = null,
+    val hasUnsyncedChanges: Boolean = false
 )
 
 @HiltViewModel
@@ -42,6 +45,8 @@ class ProfileViewModel @Inject constructor(
     private val mainApiService: MainApiService,
     private val userPreferencesManager: UserPreferencesManager,
     private val tokenManager: TokenManager,
+    private val authRepository: AuthRepository,
+    private val sessionCleaner: SessionCleaner,
     private val clamHustleDatabase: ClamHustleDatabase,
     private val offlineCacheManager: OfflineCacheManager? = null,
     private val pendingSyncEnqueuer: PendingSyncEnqueuer? = null,
@@ -53,6 +58,7 @@ class ProfileViewModel @Inject constructor(
 
     init {
         loadProfileData()
+        checkUnsyncedChanges()
         observePreferences()
         offlineSyncCoordinator?.let { coordinator ->
             viewModelScope.launch {
@@ -171,10 +177,7 @@ class ProfileViewModel @Inject constructor(
 
     fun logOut(onLoggedOut: () -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
-            tokenManager.clearTokens()
-            try {
-                clamHustleDatabase.clearAllTables()
-            } catch (_: Exception) {}
+            authRepository.logout()
             viewModelScope.launch(Dispatchers.Main) {
                 onLoggedOut()
             }
@@ -186,15 +189,20 @@ class ProfileViewModel @Inject constructor(
             _state.update { it.copy(isLoading = true, errorMessage = null) }
             try {
                 mainApiService.deleteMe()
+                sessionCleaner.clearSession()
                 tokenManager.clearTokens()
-                viewModelScope.launch(Dispatchers.IO) {
-                    try { clamHustleDatabase.clearAllTables() } catch (_: Exception) {}
-                }
                 _state.update { it.copy(isLoading = false) }
                 onDeleted()
             } catch (e: Exception) {
                 _state.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to delete account") }
             }
+        }
+    }
+
+    private fun checkUnsyncedChanges() {
+        viewModelScope.launch {
+            val unsynced = sessionCleaner.hasUnsyncedChanges()
+            _state.update { it.copy(hasUnsyncedChanges = unsynced) }
         }
     }
 

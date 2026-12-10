@@ -4,7 +4,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 
 @Entity(tableName = "subjects")
-data class SubjectEntity(
+data class SubjectEntity(val userId: String = "", 
     @PrimaryKey(autoGenerate = true) val localId: Long = 0,
     val remoteId: String? = null,
     val name: String,

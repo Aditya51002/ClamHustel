@@ -1,21 +1,33 @@
 package com.example.clamhustel.core.network
 
-import com.example.clamhustel.feature.auth.data.AuthApiService
+import com.example.clamhustel.BuildConfig
+import com.example.clamhustel.feature.auth.data.AuthResponse
 import com.example.clamhustel.feature.auth.data.RefreshTokenRequest
-import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
 import okhttp3.Authenticator
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Route
 import okhttp3.Response
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
-import javax.inject.Provider
 import javax.inject.Singleton
 
 @Singleton
 class AuthAuthenticator @Inject constructor(
     private val tokenManager: TokenManager,
-    private val authApiProvider: Provider<AuthApiService>
+    private val json: Json
 ) : Authenticator {
+
+    private val refreshClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .writeTimeout(15, TimeUnit.SECONDS)
+        .build()
 
     override fun authenticate(route: Route?, response: Response): Request? {
         if (response.request.url.encodedPath.contains("/auth/")) {
@@ -25,13 +37,14 @@ class AuthAuthenticator @Inject constructor(
             return null
         }
 
-        val refreshToken = tokenManager.getRefreshToken()
-        if (refreshToken.isNullOrEmpty()) {
-            tokenManager.notifySessionExpired()
-            return null
-        }
-
         synchronized(this) {
+            // Re-read inside the lock
+            val refreshToken = tokenManager.getRefreshToken()
+            if (refreshToken.isNullOrEmpty()) {
+                tokenManager.notifySessionExpired()
+                return null
+            }
+
             val currentToken = tokenManager.getAccessToken()
 
             // If another concurrent request already refreshed the token, retry immediately with the new token.
@@ -42,35 +55,35 @@ class AuthAuthenticator @Inject constructor(
                     .build()
             }
 
-            // Perform synchronous refresh call
-            return runBlocking {
-                try {
-                    val authApi = authApiProvider.get()
-                    val refreshResponse = authApi.refreshSync(RefreshTokenRequest(refreshToken))
+            // Perform synchronous refresh call using a separate client without authenticator
+            return try {
+                val refreshReqBody = json.encodeToString(RefreshTokenRequest(refreshToken))
+                val baseUrl = BuildConfig.API_BASE_URL.let { if (it.endsWith("/")) it else "$it/" }
+                val refreshRequest = Request.Builder()
+                    .url("${baseUrl}api/v1/auth/refresh")
+                    .post(refreshReqBody.toRequestBody("application/json".toMediaType()))
+                    .build()
 
-                    when {
-                        refreshResponse.isSuccessful && refreshResponse.body() != null -> {
-                            val body = refreshResponse.body()!!
-                            tokenManager.saveTokens(body.accessToken, body.refreshToken)
+                val refreshResponse = refreshClient.newCall(refreshRequest).execute()
 
+                when {
+                    refreshResponse.isSuccessful -> {
+                        refreshResponse.body?.string()?.let { bodyStr ->
+                            val body = json.decodeFromString<AuthResponse>(bodyStr)
+                            tokenManager.saveTokens(body.accessToken, body.refreshToken, body.user._id)
                             response.request.newBuilder()
                                 .header("Authorization", "Bearer ${body.accessToken}")
                                 .build()
                         }
-                        refreshResponse.code() in setOf(400, 401, 403) -> {
-                            // Only clear stored credentials when the refresh token is explicitly rejected.
-                            tokenManager.notifySessionExpired()
-                            null
-                        }
-                        else -> {
-                            // Preserve credentials on transient 5xx / 429 server failures.
-                            null
-                        }
                     }
-                } catch (_: Exception) {
-                    // Preserve credentials on transient network errors (IOException / timeout).
-                    null
+                    refreshResponse.code in setOf(400, 401, 403) -> {
+                        tokenManager.notifySessionExpired()
+                        null
+                    }
+                    else -> null
                 }
+            } catch (_: Exception) {
+                null
             }
         }
     }

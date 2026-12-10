@@ -12,7 +12,7 @@ object StudySessionStatus {
 }
 
 @Entity(tableName = "study_sessions")
-data class StudySessionEntity(
+data class StudySessionEntity(val userId: String = "", 
     @PrimaryKey(autoGenerate = true) val localId: Long = 0,
     val remoteId: String? = null,
     val subjectId: String,

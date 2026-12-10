@@ -1386,7 +1386,7 @@ exports.generateAiPreview = async (userId, options) => {
 
   const existingByDate = new Map();
   existingSessions.forEach((s) => {
-    if (!existingByDate.has(s.date)) existingByDate.set(s.date, []);
+    if (typeof resolvedParentId !== "undefined" && resolvedParentId && s.planId?.toString() === resolvedParentId.toString()) return; if (!existingByDate.has(s.date)) existingByDate.set(s.date, []);
     existingByDate.get(s.date).push(s);
   });
 
@@ -1496,7 +1496,7 @@ exports.updateDraftPlan = async (planId, userId, { title, summary, proposedSessi
 
   const existingByDate = new Map();
   existingSessions.forEach((s) => {
-    if (!existingByDate.has(s.date)) existingByDate.set(s.date, []);
+    if (typeof resolvedParentId !== "undefined" && resolvedParentId && s.planId?.toString() === resolvedParentId.toString()) return; if (!existingByDate.has(s.date)) existingByDate.set(s.date, []);
     existingByDate.get(s.date).push(s);
   });
 
@@ -1573,7 +1573,7 @@ exports.acceptDraftPlan = async (planId, userId, overrideSessions = null) => {
 
   const existingByDate = new Map();
   existingSessions.forEach((s) => {
-    if (!existingByDate.has(s.date)) existingByDate.set(s.date, []);
+    if (typeof resolvedParentId !== "undefined" && resolvedParentId && s.planId?.toString() === resolvedParentId.toString()) return; if (!existingByDate.has(s.date)) existingByDate.set(s.date, []);
     existingByDate.get(s.date).push(s);
   });
 
@@ -1707,7 +1707,7 @@ exports.acceptSessions = async (userId, sessions) => {
 
   const existingByDate = new Map();
   existingSessions.forEach((s) => {
-    if (!existingByDate.has(s.date)) existingByDate.set(s.date, []);
+    if (typeof resolvedParentId !== "undefined" && resolvedParentId && s.planId?.toString() === resolvedParentId.toString()) return; if (!existingByDate.has(s.date)) existingByDate.set(s.date, []);
     existingByDate.get(s.date).push(s);
   });
 

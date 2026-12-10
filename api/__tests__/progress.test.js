@@ -123,7 +123,7 @@ describe('Progress Aggregation & Overview API', () => {
 
     await FocusSession.create({
       userId,
-      mode: 'pomodoro',
+      mode: 'normal',
       plannedMin: 25,
       actualMin: 25,
       completed: true,

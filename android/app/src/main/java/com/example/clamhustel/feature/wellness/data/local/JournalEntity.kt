@@ -4,7 +4,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 
 @Entity(tableName = "journal_entries")
-data class JournalEntity(
+data class JournalEntity(val userId: String = "", 
     @PrimaryKey(autoGenerate = true) val localId: Long = 0,
     val remoteId: String? = null,
     val title: String?,

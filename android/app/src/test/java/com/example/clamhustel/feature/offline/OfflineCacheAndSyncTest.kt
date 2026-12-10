@@ -107,7 +107,7 @@ class OfflineCacheAndSyncTest {
     }
 
     @Test
-    fun `syncAll replays deletes first then focus session and drops permanent 4xx errors`() = runTest {
+    fun `syncAll replays deletes first then focus session and keeps permanent 4xx errors as failed`() = runTest {
         val cacheDao = FakeOfflineCacheDao()
         val outboxDao = FakePendingSyncOpDao()
         val cacheManager = OfflineCacheManager(cacheDao, json)
@@ -197,9 +197,9 @@ class OfflineCacheAndSyncTest {
 
         val summary = coordinator.syncAll()
 
-        assertEquals(3, summary.syncedOps)
-        assertFalse(summary.hasPendingTransientFailures)
-        assertTrue(outboxDao.getAll().isEmpty())
+        assertEquals(2, summary.syncedOps)
+        assertTrue(summary.hasPendingTransientFailures)
+        assertEquals(1, outboxDao.getAll().size)
 
         coVerifyOrder {
             mainApiService.deleteTask("task_99")

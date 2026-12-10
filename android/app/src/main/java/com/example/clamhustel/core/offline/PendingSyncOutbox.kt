@@ -99,7 +99,7 @@ data class ExtendStudySessionSyncPayload(
 )
 
 @Entity(tableName = "pending_sync_ops")
-data class PendingSyncOpEntity(
+data class PendingSyncOpEntity(val userId: String = "", 
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val opType: String,
     val resourceId: String? = null,

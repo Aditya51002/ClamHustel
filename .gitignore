@@ -36,3 +36,23 @@ ai/.pytest_cache/
 
 # Heap dumps
 *.hprof
+# Build output
+build/
+app/build/
+android/app/build/
+.gradle/
+android/.gradle/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+ai/app/__pycache__/
+ai/tests/__pycache__/
+ai/.pytest_cache/
+
+# IDE files
+.idea/
+*.iml
+android/.idea/
+android/*.iml

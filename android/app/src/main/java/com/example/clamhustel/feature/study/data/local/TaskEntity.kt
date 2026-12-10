@@ -4,7 +4,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 
 @Entity(tableName = "tasks")
-data class TaskEntity(
+data class TaskEntity(val userId: String = "", 
     @PrimaryKey(autoGenerate = true) val localId: Long = 0,
     val remoteId: String? = null,
     val subjectId: String?,

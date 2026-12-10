@@ -9,6 +9,7 @@ const {
   updateDraftPlanSchema,
   acceptPlanSchema,
   sessionIdParamSchema,
+  updateSessionSchema,
   startSessionSchema,
   completeSessionSchema,
   rescheduleSessionSchema,
@@ -45,7 +46,7 @@ router.post('/:id/extend', validate(extendSessionSchema), asyncHandler(controlle
 router.get('/:id/reward', validate(sessionIdParamSchema), asyncHandler(controller.getSessionReward));
 
 router.route('/:id')
-  .patch(validate(sessionIdParamSchema), asyncHandler(controller.update))
+  .patch(validate(updateSessionSchema), asyncHandler(controller.update))
   .delete(validate(sessionIdParamSchema), asyncHandler(controller.remove));
 
 module.exports = router;

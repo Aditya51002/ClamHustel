@@ -182,4 +182,9 @@ class UserPreferencesManager @Inject constructor(
             preferences[UNLOCKED_FEATURES_KEY] = current + featureIds
         }
     }
+    suspend fun clearFocusState() {
+        dataStore.edit { preferences ->
+        }
+    }
 }
+

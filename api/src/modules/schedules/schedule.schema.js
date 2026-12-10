@@ -92,6 +92,24 @@ exports.acceptScheduleSchema = z.object({
   })
 });
 
+
+exports.updateSessionSchema = z.object({
+  params: z.object({
+    id: objectIdSchema
+  }),
+  body: z.object({
+    subjectId: objectIdSchema.optional(),
+    taskId: objectIdSchema.nullable().optional(),
+    title: z.string().trim().max(200).optional(),
+    date: z.string().regex(isoDateRegex, 'Date must be YYYY-MM-DD').optional(),
+    startMin: z.number().int().min(0).max(1439).optional(),
+    durationMin: z.number().int().positive().max(480).optional(),
+    goal: z.string().trim().max(500).optional(),
+    priority: z.enum(['low', 'med', 'high']).optional(),
+    done: z.boolean().optional()
+  }).strict() // Use strict to reject unexpected fields like userId, xp, etc.
+});
+
 exports.sessionIdParamSchema = z.object({
   params: z.object({
     id: objectIdSchema

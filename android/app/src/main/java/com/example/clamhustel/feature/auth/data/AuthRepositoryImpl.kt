@@ -5,18 +5,21 @@ import com.example.clamhustel.core.network.TokenManager
 import com.example.clamhustel.core.network.safeApiCall
 import com.example.clamhustel.feature.auth.domain.AuthRepository
 import javax.inject.Inject
+import com.example.clamhustel.core.session.SessionCleaner
 import javax.inject.Singleton
 
 @Singleton
 class AuthRepositoryImpl @Inject constructor(
     private val authApiService: AuthApiService,
-    private val tokenManager: TokenManager
+    private val tokenManager: TokenManager,
+    private val sessionCleaner: SessionCleaner
 ) : AuthRepository {
 
     override suspend fun login(email: String, password: String): Result<Unit> {
         return safeApiCall {
             val response = authApiService.login(LoginRequest(email, password))
-            tokenManager.saveTokens(response.accessToken, response.refreshToken)
+            sessionCleaner.clearSession(response.user._id)
+            tokenManager.saveTokens(response.accessToken, response.refreshToken, response.user._id)
         }
     }
 
@@ -34,6 +37,7 @@ class AuthRepositoryImpl @Inject constructor(
                 authApiService.logout(RefreshTokenRequest(refreshToken))
             }
         }
+        sessionCleaner.clearSession()
         tokenManager.clearTokens()
     }
 

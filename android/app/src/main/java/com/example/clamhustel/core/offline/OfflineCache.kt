@@ -12,7 +12,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Entity(tableName = "offline_cache")
-data class OfflineCacheEntity(
+data class OfflineCacheEntity(val userId: String = "", 
     @PrimaryKey val cacheKey: String,
     val payloadJson: String,
     val updatedAt: Long = System.currentTimeMillis()

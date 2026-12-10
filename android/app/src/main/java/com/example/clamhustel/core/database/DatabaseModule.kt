@@ -6,6 +6,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.clamhustel.core.offline.OfflineCacheDao
 import com.example.clamhustel.core.offline.PendingSyncOpDao
+import com.example.clamhustel.core.network.TokenManager
 import com.example.clamhustel.feature.wellness.data.local.JournalDao
 import com.example.clamhustel.feature.wellness.data.local.MoodDao
 import com.example.clamhustel.feature.study.data.local.SubjectDao
@@ -72,13 +73,23 @@ object DatabaseModule {
 
     @Provides
     @Singleton
-    fun provideDatabase(@ApplicationContext context: Context): ClamHustleDatabase {
+    fun provideDatabase(@ApplicationContext context: Context, tokenManager: TokenManager): ClamHustleDatabase {
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val userId = tokenManager.getUserId() ?: ""
+                val tables = listOf("moods", "journals", "subjects", "tasks", "study_sessions", "offline_cache", "pending_sync_ops", "focus_distraction_events")
+                for (table in tables) {
+                    db.execSQL("ALTER TABLE `$table` ADD COLUMN `userId` TEXT NOT NULL DEFAULT ''")
+                    db.execSQL("UPDATE `$table` SET `userId` = '$userId'")
+                }
+            }
+        }
         return Room.databaseBuilder(
             context,
             ClamHustleDatabase::class.java,
             "clamhustle.db"
         )
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
             .build()
     }
 
