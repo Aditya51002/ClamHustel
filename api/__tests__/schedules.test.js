@@ -186,7 +186,7 @@ describe('Schedules & Study Plan Lifecycle', () => {
           { day: weekdayOf(d2), startMin: 1020, endMin: 1200 }
         ]
       });
-    if (regenRes.statusCode !== 201) require('fs').writeFileSync('regenRes.json', JSON.stringify(regenRes.body)); expect(regenRes.statusCode).toBe(201);
+    expect(regenRes.statusCode).toBe(201);
     expect(regenRes.body.plan.version).toBe(2);
     expect(regenRes.body.plan.status).toBe('DRAFT');
 
@@ -290,7 +290,7 @@ describe('Schedules & Study Plan Lifecycle', () => {
           { subjectId, date: d1, startMin: 615, durationMin: 45, goal: 'Overlapping 2' }
         ]
       });
-    if (overlapRes.statusCode !== 409) require('fs').writeFileSync('overlapRes.json', JSON.stringify(overlapRes.body)); expect(overlapRes.statusCode).toBe(409);
+    expect(overlapRes.statusCode).toBe(409);
     expect(overlapRes.body.error.code).toBe('SCHEDULE_CONFLICT');
 
     // Only the manual session exists; S1 was NOT partially inserted and draft stays DRAFT
