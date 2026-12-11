@@ -9,6 +9,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
+import com.example.clamhustel.feature.focus.data.ActiveFocusSessionStore
+import com.example.clamhustel.feature.study.notifications.StudyReminderScheduler
 import javax.inject.Singleton
 
 @Singleton
@@ -16,13 +18,17 @@ class SessionCleaner @Inject constructor(
     @ApplicationContext private val context: Context,
     private val tokenManager: TokenManager,
     private val db: ClamHustleDatabase,
-    private val userPreferencesManager: UserPreferencesManager
+    private val userPreferencesManager: UserPreferencesManager,
+    private val activeFocusSessionStore: ActiveFocusSessionStore,
+    private val studyReminderScheduler: StudyReminderScheduler
 ) {
     suspend fun clearSession(newUserLoginId: String? = null) {
         withContext(Dispatchers.IO) {
-            WorkManager.getInstance(context).cancelAllWork()
+            val wm = WorkManager.getInstance(context)
+            wm.cancelUniqueWork("offline_sync_work")
+            studyReminderScheduler.cancelAllSessions()
             context.stopService(android.content.Intent(context, com.example.clamhustel.feature.focus.service.FocusForegroundService::class.java))
-            userPreferencesManager.clearFocusState()
+            activeFocusSessionStore.clear()
             val currentUserId = tokenManager.getUserId()
             if (newUserLoginId == null || newUserLoginId != currentUserId) {
                 db.clearAllTables()

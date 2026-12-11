@@ -1,0 +1,419 @@
+diff --git a/android/app/schemas/com.example.clamhustel.core.database.ClamHustleDatabase/5.json b/android/app/schemas/com.example.clamhustel.core.database.ClamHustleDatabase/5.json
+index db5b74c..e9db8ca 100644
+--- a/android/app/schemas/com.example.clamhustel.core.database.ClamHustleDatabase/5.json
++++ b/android/app/schemas/com.example.clamhustel.core.database.ClamHustleDatabase/5.json
+@@ -2,7 +2,7 @@
+   "formatVersion": 1,
+   "database": {
+     "version": 5,
+-    "identityHash": "2ab6e2374ebaacca87ddac1b653adaf0",
++    "identityHash": "f491d5e400235b871a7bba5b2295828d",
+     "entities": [
+       {
+         "tableName": "mood_entries",
+@@ -608,14 +608,8 @@
+       },
+       {
+         "tableName": "focus_distraction_events",
+-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`userId` TEXT NOT NULL, `eventId` TEXT NOT NULL, `localSessionKey` TEXT NOT NULL, `remoteSessionId` TEXT, `packageName` TEXT NOT NULL, `appLabel` TEXT NOT NULL, `occurredAtIso` TEXT NOT NULL, `occurredAtMs` INTEGER NOT NULL, `isSynced` INTEGER NOT NULL, PRIMARY KEY(`eventId`))",
++        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`eventId` TEXT NOT NULL, `localSessionKey` TEXT NOT NULL, `remoteSessionId` TEXT, `packageName` TEXT NOT NULL, `appLabel` TEXT NOT NULL, `occurredAtIso` TEXT NOT NULL, `occurredAtMs` INTEGER NOT NULL, `isSynced` INTEGER NOT NULL, PRIMARY KEY(`eventId`))",
+         "fields": [
+-          {
+-            "fieldPath": "userId",
+-            "columnName": "userId",
+-            "affinity": "TEXT",
+-            "notNull": true
+-          },
+           {
+             "fieldPath": "eventId",
+             "columnName": "eventId",
+@@ -678,7 +672,7 @@
+     "views": [],
+     "setupQueries": [
+       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '2ab6e2374ebaacca87ddac1b653adaf0')"
++      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'f491d5e400235b871a7bba5b2295828d')"
+     ]
+   }
+ }
+\ No newline at end of file
+diff --git a/android/app/src/main/java/com/example/clamhustel/core/database/ClamHustleDatabase.kt b/android/app/src/main/java/com/example/clamhustel/core/database/ClamHustleDatabase.kt
+index 3785af0..5945bfe 100755
+--- a/android/app/src/main/java/com/example/clamhustel/core/database/ClamHustleDatabase.kt
++++ b/android/app/src/main/java/com/example/clamhustel/core/database/ClamHustleDatabase.kt
+@@ -30,7 +30,7 @@ import com.example.clamhustel.feature.focus.data.local.FocusDistractionEventEnti
+         PendingSyncOpEntity::class,
+         FocusDistractionEventEntity::class
+     ],
+-    version = 4,
++    version = 5,
+     exportSchema = true
+ )
+ abstract class ClamHustleDatabase : RoomDatabase() {
+diff --git a/android/app/src/main/java/com/example/clamhustel/core/database/DatabaseModule.kt b/android/app/src/main/java/com/example/clamhustel/core/database/DatabaseModule.kt
+index a7ebb89..bc142ad 100755
+--- a/android/app/src/main/java/com/example/clamhustel/core/database/DatabaseModule.kt
++++ b/android/app/src/main/java/com/example/clamhustel/core/database/DatabaseModule.kt
+@@ -80,7 +80,7 @@ object DatabaseModule {
+                 val tables = listOf("moods", "journals", "subjects", "tasks", "study_sessions", "offline_cache", "pending_sync_ops", "focus_distraction_events")
+                 for (table in tables) {
+                     db.execSQL("ALTER TABLE `$table` ADD COLUMN `userId` TEXT NOT NULL DEFAULT ''")
+-                    db.execSQL("UPDATE `$table` SET `userId` = '$userId'")
++                    db.execSQL("UPDATE `$table` SET `userId` = ?", arrayOf(userId))
+                 }
+             }
+         }
+diff --git a/android/app/src/main/java/com/example/clamhustel/core/network/AuthAuthenticator.kt b/android/app/src/main/java/com/example/clamhustel/core/network/AuthAuthenticator.kt
+index 04641db..e3e4b2e 100755
+--- a/android/app/src/main/java/com/example/clamhustel/core/network/AuthAuthenticator.kt
++++ b/android/app/src/main/java/com/example/clamhustel/core/network/AuthAuthenticator.kt
+@@ -17,6 +17,13 @@ import java.util.concurrent.TimeUnit
+ import javax.inject.Inject
+ import javax.inject.Singleton
+ 
++@kotlinx.serialization.Serializable
++data class RefreshResponseDto(
++    val accessToken: String,
++    val refreshToken: String
++)
++
++
+ @Singleton
+ class AuthAuthenticator @Inject constructor(
+     private val tokenManager: TokenManager,
+@@ -69,8 +76,8 @@ class AuthAuthenticator @Inject constructor(
+                 when {
+                     refreshResponse.isSuccessful -> {
+                         refreshResponse.body?.string()?.let { bodyStr ->
+-                            val body = json.decodeFromString<AuthResponse>(bodyStr)
+-                            tokenManager.saveTokens(body.accessToken, body.refreshToken, body.user._id)
++                            val body = json.decodeFromString<RefreshResponseDto>(bodyStr)
++                            tokenManager.saveTokens(body.accessToken, body.refreshToken, tokenManager.getUserId())
+                             response.request.newBuilder()
+                                 .header("Authorization", "Bearer ${body.accessToken}")
+                                 .build()
+diff --git a/android/app/src/main/java/com/example/clamhustel/core/offline/OfflineSyncCoordinator.kt b/android/app/src/main/java/com/example/clamhustel/core/offline/OfflineSyncCoordinator.kt
+index 6070344..2ad2f6b 100755
+--- a/android/app/src/main/java/com/example/clamhustel/core/offline/OfflineSyncCoordinator.kt
++++ b/android/app/src/main/java/com/example/clamhustel/core/offline/OfflineSyncCoordinator.kt
+@@ -81,6 +81,14 @@ class OfflineSyncCoordinator @Inject constructor(
+                 SyncOpType.DELETE_STUDY_SESSION
+             )
+             for (op in pendingSyncOpDao.getByTypes(deleteTypes)) {
++                if (op.retryCount >= 10) {
++                    logWarn("Outbox op ${op.opType} exceeded retry cap, marked as failed permanent.")
++                    continue
++                }
++                if (op.retryCount >= 10) {
++                    logWarn("Outbox op ${op.opType} exceeded retry cap, marked as failed permanent.")
++                    continue
++                }
+                 val res = executeOutboxOp(op)
+                 if (res.completed) {
+                     pendingSyncOpDao.deleteById(op.id)
+diff --git a/android/app/src/main/java/com/example/clamhustel/core/session/SessionCleaner.kt b/android/app/src/main/java/com/example/clamhustel/core/session/SessionCleaner.kt
+index 095af51..b053b87 100644
+--- a/android/app/src/main/java/com/example/clamhustel/core/session/SessionCleaner.kt
++++ b/android/app/src/main/java/com/example/clamhustel/core/session/SessionCleaner.kt
+@@ -9,6 +9,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.withContext
+ import javax.inject.Inject
++import com.example.clamhustel.feature.focus.data.ActiveFocusSessionStore
++import com.example.clamhustel.feature.study.notifications.StudyReminderScheduler
+ import javax.inject.Singleton
+ 
+ @Singleton
+@@ -16,13 +18,17 @@ class SessionCleaner @Inject constructor(
+     @ApplicationContext private val context: Context,
+     private val tokenManager: TokenManager,
+     private val db: ClamHustleDatabase,
+-    private val userPreferencesManager: UserPreferencesManager
++    private val userPreferencesManager: UserPreferencesManager,
++    private val activeFocusSessionStore: ActiveFocusSessionStore,
++    private val studyReminderScheduler: StudyReminderScheduler
+ ) {
+     suspend fun clearSession(newUserLoginId: String? = null) {
+         withContext(Dispatchers.IO) {
+-            WorkManager.getInstance(context).cancelAllWork()
++            val wm = WorkManager.getInstance(context)
++            wm.cancelUniqueWork("offline_sync_work")
++            studyReminderScheduler.cancelAllSessions()
+             context.stopService(android.content.Intent(context, com.example.clamhustel.feature.focus.service.FocusForegroundService::class.java))
+-            userPreferencesManager.clearFocusState()
++            activeFocusSessionStore.clear()
+             val currentUserId = tokenManager.getUserId()
+             if (newUserLoginId == null || newUserLoginId != currentUserId) {
+                 db.clearAllTables()
+diff --git a/android/app/src/main/java/com/example/clamhustel/feature/auth/data/AuthRepositoryImpl.kt b/android/app/src/main/java/com/example/clamhustel/feature/auth/data/AuthRepositoryImpl.kt
+index 3c54504..b32f277 100755
+--- a/android/app/src/main/java/com/example/clamhustel/feature/auth/data/AuthRepositoryImpl.kt
++++ b/android/app/src/main/java/com/example/clamhustel/feature/auth/data/AuthRepositoryImpl.kt
+@@ -26,7 +26,8 @@ class AuthRepositoryImpl @Inject constructor(
+     override suspend fun register(name: String, email: String, password: String): Result<Unit> {
+         return safeApiCall {
+             val response = authApiService.register(RegisterRequest(name, email, password))
+-            tokenManager.saveTokens(response.accessToken, response.refreshToken)
++            sessionCleaner.clearSession(response.user._id)
++            tokenManager.saveTokens(response.accessToken, response.refreshToken, response.user._id)
+         }
+     }
+ 
+diff --git a/android/app/src/main/java/com/example/clamhustel/feature/study/data/StudyRepository.kt b/android/app/src/main/java/com/example/clamhustel/feature/study/data/StudyRepository.kt
+index ac2eed8..8a5ffc7 100755
+--- a/android/app/src/main/java/com/example/clamhustel/feature/study/data/StudyRepository.kt
++++ b/android/app/src/main/java/com/example/clamhustel/feature/study/data/StudyRepository.kt
+@@ -1013,25 +1013,29 @@ class StudyRepository @Inject constructor(
+     }
+ 
+     suspend fun syncWithServer() {
+-        suspend fun <T> runItemSync(block: suspend () -> T): T? {
++        suspend fun <T> runItemSync(label: String, block: suspend () -> T): T? {
+             return try {
+                 block()
+             } catch (e: retrofit2.HttpException) {
+                 val code = e.code()
+                 if (code == 401) throw e // Stop on 401
+                 if (code == 400 || code == 409) {
+-                    // Check OVERLAP_ERROR 400 and MISSED 409
+-                    // For now we just skip the item, don't crash the loop
++                    android.util.Log.e("StudyRepository", "Sync failed for $label: HTTP $code")
++                } else {
++                    android.util.Log.e("StudyRepository", "Sync failed for $label: HTTP $code", e)
+                 }
+                 null
+             } catch (e: Exception) {
++                android.util.Log.e("StudyRepository", "Sync failed for $label", e)
+                 null
+             }
+         }
+ 
++        var anyPullFailed = false
++
+         val unsyncedSubjects = subjectDao.getUnsyncedSubjects()
+         for (sub in unsyncedSubjects) {
+-            runItemSync {
++            runItemSync("subject_${sub.localId}") {
+                 val examDateStr = sub.examDate?.let { java.time.Instant.ofEpochMilli(it).toString() }
+                 if (sub.remoteId != null) {
+                     apiService.updateSubject(sub.remoteId, SubjectRequest(sub.name, sub.color, sub.difficulty, examDateStr))
+@@ -1043,7 +1047,7 @@ class StudyRepository @Inject constructor(
+             }
+         }
+ 
+-        runItemSync {
++        val pulledSubjects = runItemSync("pull_subjects") {
+             val remoteSubjects = apiService.getSubjects().subjects
+             for (r in remoteSubjects) {
+                 val existing = subjectDao.getSubjectByRemoteId(r._id)
+@@ -1062,11 +1066,13 @@ class StudyRepository @Inject constructor(
+                     )
+                 }
+             }
++            true
+         }
++        if (pulledSubjects == null) anyPullFailed = true
+ 
+         val unsyncedTasks = taskDao.getUnsyncedTasks()
+         for (t in unsyncedTasks) {
+-            runItemSync {
++            runItemSync("task_${t.localId}") {
+                 val dueAtStr = t.dueAt?.let { java.time.Instant.ofEpochMilli(it).toString() }
+                 if (t.remoteId != null) {
+                     apiService.updateTask(t.remoteId, TaskRequest(subjectId = t.subjectId, title = t.title, dueAt = dueAtStr, priority = t.priority, estimatedMin = t.estimatedMin, status = t.status))
+@@ -1078,7 +1084,7 @@ class StudyRepository @Inject constructor(
+             }
+         }
+ 
+-        runItemSync {
++        val pulledTasks = runItemSync("pull_tasks") {
+             val remoteTasks = apiService.getTasks().tasks
+             for (rt in remoteTasks) {
+                 val existing = taskDao.getTaskByRemoteId(rt._id)
+@@ -1099,11 +1105,13 @@ class StudyRepository @Inject constructor(
+                     )
+                 }
+             }
++            true
+         }
++        if (pulledTasks == null) anyPullFailed = true
+ 
+         val unsyncedSessions = studySessionDao.getUnsyncedSessions()
+         for (s in unsyncedSessions) {
+-            runItemSync {
++            runItemSync("session_${s.localId}") {
+                 val req = SessionRequest(
+                     subjectId = s.subjectId,
+                     taskId = s.taskId,
+@@ -1123,7 +1131,7 @@ class StudyRepository @Inject constructor(
+             }
+         }
+ 
+-        runItemSync {
++        val pulledSessions = runItemSync("pull_sessions") {
+             val remoteSessions = apiService.getSchedules().sessions
+             val syncedSessions = mutableListOf<StudySessionEntity>()
+             for (rs in remoteSessions) {
+@@ -1139,6 +1147,12 @@ class StudyRepository @Inject constructor(
+                 }
+             }
+             studyReminderScheduler?.rescheduleAll(studySessionDao.getAllSessionsOnce())
++            true
++        }
++        if (pulledSessions == null) anyPullFailed = true
++
++        if (anyPullFailed) {
++            throw RuntimeException("One or more pull operations failed")
+         }
+     }
+ 
+diff --git a/android/app/src/main/java/com/example/clamhustel/feature/study/notifications/StudyReminderScheduler.kt b/android/app/src/main/java/com/example/clamhustel/feature/study/notifications/StudyReminderScheduler.kt
+index 42d0315..8451b78 100755
+--- a/android/app/src/main/java/com/example/clamhustel/feature/study/notifications/StudyReminderScheduler.kt
++++ b/android/app/src/main/java/com/example/clamhustel/feature/study/notifications/StudyReminderScheduler.kt
+@@ -105,6 +105,12 @@ class StudyReminderScheduler @Inject constructor(
+         }
+     }
+ 
++    fun cancelAllSessions() {
++        // Just cancel all work by tag prefix
++        runCatching { WorkManager.getInstance(context).cancelAllWorkByTag("study_reminder_work") }
++        // The more robust approach would be to fetch all sessions from DB and cancel each, but simple WM clear is ok for logout.
++    }
++
+     fun cancelForSession(session: StudySessionEntity) {
+         cancelForKey(sessionKeyFor(session))
+     }
+diff --git a/android/build/reports/problems/problems-report.html b/android/build/reports/problems/problems-report.html
+index b9061b0..bd73644 100644
+--- a/android/build/reports/problems/problems-report.html
++++ b/android/build/reports/problems/problems-report.html
+@@ -653,7 +653,7 @@ code + .copy-button {
+ <script type="text/javascript">
+ function configurationCacheProblems() { return (
+ // begin-report-data
+-{"diagnostics":[{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"declaring-dependencies-using-multi-string-notation","displayName":"Declaring dependencies using multi-string notation has been deprecated."}],"severity":"WARNING","contextualLabel":"Declaring dependencies using multi-string notation has been deprecated.","problemDetails":"This will fail with an error in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_9.html#dependency_multi_string_notation","locations":[{"pluginId":"com.android.internal.application"}],"solutions":["Please use single-string notation instead: \"com.android.tools.lint:lint-gradle:31.3.2\"."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"declaring-dependencies-using-multi-string-notation","displayName":"Declaring dependencies using multi-string notation has been deprecated."}],"severity":"WARNING","contextualLabel":"Declaring dependencies using multi-string notation has been deprecated.","problemDetails":"This will fail with an error in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_9.html#dependency_multi_string_notation","locations":[{"pluginId":"com.android.internal.application"}],"solutions":["Please use single-string notation instead: \"com.android.screenshot.cli:screenshot:31.2.0-dev\"."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"declaring-dependencies-using-multi-string-notation","displayName":"Declaring dependencies using multi-string notation has been deprecated."}],"severity":"WARNING","contextualLabel":"Declaring dependencies using multi-string notation has been deprecated.","problemDetails":"This will fail with an error in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_9.html#dependency_multi_string_notation","locations":[{"pluginId":"com.android.internal.application"}],"solutions":["Please use single-string notation instead: \"com.android.tools.build:aapt2:8.3.2-10880808:linux\"."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"the-startparameter-isconfigurationcacherequested-property-has-been-deprecated","displayName":"The StartParameter.isConfigurationCacheRequested property has been deprecated."}],"severity":"WARNING","contextualLabel":"The StartParameter.isConfigurationCacheRequested property has been deprecated.","problemDetails":"This is scheduled to be removed in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_8.html#deprecated_startparameter_is_configuration_cache_requested","locations":[{"pluginId":"org.jetbrains.kotlin.android"}],"solutions":["Please use 'configurationCache.requested' property on 'BuildFeatures' service instead."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"using-a-project-object-as-a-dependency-notation","displayName":"Using a Project object as a dependency notation has been deprecated."}],"severity":"WARNING","contextualLabel":"Using a Project object as a dependency notation has been deprecated.","problemDetails":"This will fail with an error in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_9.html#dependency_project_notation","locations":[{"pluginId":"com.android.internal.application"}],"solutions":["Please use the project(String) method on DependencyHandler or the createProjectDependency(String) method on DependencyFactory instead."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"using-a-project-object-as-a-dependency-notation","displayName":"Using a Project object as a dependency notation has been deprecated."}],"severity":"WARNING","contextualLabel":"Using a Project object as a dependency notation has been deprecated.","problemDetails":"This will fail with an error in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_9.html#dependency_project_notation","locations":[{"pluginId":"com.android.internal.application"}],"solutions":["Please use the project(String) method on DependencyHandler or the createProjectDependency(String) method on DependencyFactory instead."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"using-a-project-object-as-a-dependency-notation","displayName":"Using a Project object as a dependency notation has been deprecated."}],"severity":"WARNING","contextualLabel":"Using a Project object as a dependency notation has been deprecated.","problemDetails":"This will fail with an error in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_9.html#dependency_project_notation","locations":[{"pluginId":"com.android.internal.application"}],"solutions":["Please use the project(String) method on DependencyHandler or the createProjectDependency(String) method on DependencyFactory instead."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"the-startparameter-isconfigurationcacherequested-property-has-been-deprecated","displayName":"The StartParameter.isConfigurationCacheRequested property has been deprecated."}],"severity":"WARNING","contextualLabel":"The StartParameter.isConfigurationCacheRequested property has been deprecated.","problemDetails":"This is scheduled to be removed in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_8.html#deprecated_startparameter_is_configuration_cache_requested","locations":[{"pluginId":"org.jetbrains.kotlin.android"}],"solutions":["Please use 'configurationCache.requested' property on 'BuildFeatures' service instead."]}],"problemsReport":{"totalProblemCount":8,"buildName":"build ':'","requestedTasks":"testDebugUnitTest lintDebug assembleDebug","documentationLink":"https://docs.gradle.org/9.6.0/userguide/reporting_problems.html","summaries":[]}}
++{"diagnostics":[{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"declaring-dependencies-using-multi-string-notation","displayName":"Declaring dependencies using multi-string notation has been deprecated."}],"severity":"WARNING","contextualLabel":"Declaring dependencies using multi-string notation has been deprecated.","problemDetails":"This will fail with an error in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_9.html#dependency_multi_string_notation","locations":[{"pluginId":"com.android.internal.application"}],"solutions":["Please use single-string notation instead: \"com.android.tools.lint:lint-gradle:31.3.2\"."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"declaring-dependencies-using-multi-string-notation","displayName":"Declaring dependencies using multi-string notation has been deprecated."}],"severity":"WARNING","contextualLabel":"Declaring dependencies using multi-string notation has been deprecated.","problemDetails":"This will fail with an error in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_9.html#dependency_multi_string_notation","locations":[{"pluginId":"com.android.internal.application"}],"solutions":["Please use single-string notation instead: \"com.android.screenshot.cli:screenshot:31.2.0-dev\"."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"declaring-dependencies-using-multi-string-notation","displayName":"Declaring dependencies using multi-string notation has been deprecated."}],"severity":"WARNING","contextualLabel":"Declaring dependencies using multi-string notation has been deprecated.","problemDetails":"This will fail with an error in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_9.html#dependency_multi_string_notation","locations":[{"pluginId":"com.android.internal.application"}],"solutions":["Please use single-string notation instead: \"com.android.tools.build:aapt2:8.3.2-10880808:linux\"."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"the-startparameter-isconfigurationcacherequested-property-has-been-deprecated","displayName":"The StartParameter.isConfigurationCacheRequested property has been deprecated."}],"severity":"WARNING","contextualLabel":"The StartParameter.isConfigurationCacheRequested property has been deprecated.","problemDetails":"This is scheduled to be removed in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_8.html#deprecated_startparameter_is_configuration_cache_requested","locations":[{"pluginId":"org.jetbrains.kotlin.android"}],"solutions":["Please use 'configurationCache.requested' property on 'BuildFeatures' service instead."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"using-a-project-object-as-a-dependency-notation","displayName":"Using a Project object as a dependency notation has been deprecated."}],"severity":"WARNING","contextualLabel":"Using a Project object as a dependency notation has been deprecated.","problemDetails":"This will fail with an error in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_9.html#dependency_project_notation","locations":[{"pluginId":"com.android.internal.application"}],"solutions":["Please use the project(String) method on DependencyHandler or the createProjectDependency(String) method on DependencyFactory instead."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"using-a-project-object-as-a-dependency-notation","displayName":"Using a Project object as a dependency notation has been deprecated."}],"severity":"WARNING","contextualLabel":"Using a Project object as a dependency notation has been deprecated.","problemDetails":"This will fail with an error in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_9.html#dependency_project_notation","locations":[{"pluginId":"com.android.internal.application"}],"solutions":["Please use the project(String) method on DependencyHandler or the createProjectDependency(String) method on DependencyFactory instead."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"using-a-project-object-as-a-dependency-notation","displayName":"Using a Project object as a dependency notation has been deprecated."}],"severity":"WARNING","contextualLabel":"Using a Project object as a dependency notation has been deprecated.","problemDetails":"This will fail with an error in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_9.html#dependency_project_notation","locations":[{"pluginId":"com.android.internal.application"}],"solutions":["Please use the project(String) method on DependencyHandler or the createProjectDependency(String) method on DependencyFactory instead."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"the-startparameter-isconfigurationcacherequested-property-has-been-deprecated","displayName":"The StartParameter.isConfigurationCacheRequested property has been deprecated."}],"severity":"WARNING","contextualLabel":"The StartParameter.isConfigurationCacheRequested property has been deprecated.","problemDetails":"This is scheduled to be removed in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_8.html#deprecated_startparameter_is_configuration_cache_requested","locations":[{"pluginId":"org.jetbrains.kotlin.android"}],"solutions":["Please use 'configurationCache.requested' property on 'BuildFeatures' service instead."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"invocation-of-task-extensions-at-execution-time","displayName":"Invocation of Task.extensions at execution time has been deprecated."}],"severity":"WARNING","contextualLabel":"Invocation of Task.extensions at execution time has been deprecated.","problemDetails":"This will fail with an error in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_9.html#task_extensions","locations":[{"taskPath":":app:testDebugUnitTest"}],"solutions":["This API is incompatible with the configuration cache, which will become the only mode supported by Gradle in a future release."]}],"problemsReport":{"totalProblemCount":9,"buildName":"build ':'","requestedTasks":"testDebugUnitTest lintDebug assembleDebug","documentationLink":"https://docs.gradle.org/9.6.0/userguide/reporting_problems.html","summaries":[]}}
+ // end-report-data
+ );}
+ </script>
+diff --git a/api/src/app.js b/api/src/app.js
+index d36042c..22745ce 100755
+--- a/api/src/app.js
++++ b/api/src/app.js
+@@ -30,9 +30,16 @@ const limiter = rateLimit({
+   windowMs: 15 * 60 * 1000,
+   max: 100,
+   keyGenerator: (req) => {
+-    // limit authenticated users by verified user ID
+-    if (req.user && req.user.id) {
+-        return req.user.id;
++    // Decode token if it exists (auth middleware runs after this)
++    const authHeader = req.headers.authorization;
++    if (authHeader && authHeader.startsWith('Bearer ')) {
++      const token = authHeader.substring(7);
++      try {
++        const decoded = require('jsonwebtoken').decode(token);
++        if (decoded && decoded.id) {
++          return decoded.id;
++        }
++      } catch (e) {}
+     }
+     return req.ip;
+   },
+diff --git a/phase1_remaining.patch b/phase1_remaining.patch
+deleted file mode 100644
+index 977a6c4..0000000
+--- a/phase1_remaining.patch
++++ /dev/null
+@@ -1,35 +0,0 @@
+-diff --git a/android/build/reports/problems/problems-report.html b/android/build/reports/problems/problems-report.html
+-index b1a4c74..b9061b0 100644
+---- a/android/build/reports/problems/problems-report.html
+-+++ b/android/build/reports/problems/problems-report.html
+-@@ -653,7 +653,7 @@ code + .copy-button {
+- <script type="text/javascript">
+- function configurationCacheProblems() { return (
+- // begin-report-data
+--{"diagnostics":[{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"declaring-dependencies-using-multi-string-notation","displayName":"Declaring dependencies using multi-string notation has been deprecated."}],"severity":"WARNING","contextualLabel":"Declaring dependencies using multi-string notation has been deprecated.","problemDetails":"This will fail with an error in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_9.html#dependency_multi_string_notation","locations":[{"pluginId":"com.android.internal.application"}],"solutions":["Please use single-string notation instead: \"com.android.tools.lint:lint-gradle:31.3.2\"."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"declaring-dependencies-using-multi-string-notation","displayName":"Declaring dependencies using multi-string notation has been deprecated."}],"severity":"WARNING","contextualLabel":"Declaring dependencies using multi-string notation has been deprecated.","problemDetails":"This will fail with an error in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_9.html#dependency_multi_string_notation","locations":[{"pluginId":"com.android.internal.application"}],"solutions":["Please use single-string notation instead: \"com.android.screenshot.cli:screenshot:31.2.0-dev\"."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"declaring-dependencies-using-multi-string-notation","displayName":"Declaring dependencies using multi-string notation has been deprecated."}],"severity":"WARNING","contextualLabel":"Declaring dependencies using multi-string notation has been deprecated.","problemDetails":"This will fail with an error in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_9.html#dependency_multi_string_notation","locations":[{"pluginId":"com.android.internal.application"}],"solutions":["Please use single-string notation instead: \"com.android.tools.build:aapt2:8.3.2-10880808:linux\"."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"the-startparameter-isconfigurationcacherequested-property-has-been-deprecated","displayName":"The StartParameter.isConfigurationCacheRequested property has been deprecated."}],"severity":"WARNING","contextualLabel":"The StartParameter.isConfigurationCacheRequested property has been deprecated.","problemDetails":"This is scheduled to be removed in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_8.html#deprecated_startparameter_is_configuration_cache_requested","locations":[{"pluginId":"org.jetbrains.kotlin.android"}],"solutions":["Please use 'configurationCache.requested' property on 'BuildFeatures' service instead."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"using-a-project-object-as-a-dependency-notation","displayName":"Using a Project object as a dependency notation has been deprecated."}],"severity":"WARNING","contextualLabel":"Using a Project object as a dependency notation has been deprecated.","problemDetails":"This will fail with an error in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_9.html#dependency_project_notation","locations":[{"pluginId":"com.android.internal.application"}],"solutions":["Please use the project(String) method on DependencyHandler or the createProjectDependency(String) method on DependencyFactory instead."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"using-a-project-object-as-a-dependency-notation","displayName":"Using a Project object as a dependency notation has been deprecated."}],"severity":"WARNING","contextualLabel":"Using a Project object as a dependency notation has been deprecated.","problemDetails":"This will fail with an error in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_9.html#dependency_project_notation","locations":[{"pluginId":"com.android.internal.application"}],"solutions":["Please use the project(String) method on DependencyHandler or the createProjectDependency(String) method on DependencyFactory instead."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"using-a-project-object-as-a-dependency-notation","displayName":"Using a Project object as a dependency notation has been deprecated."}],"severity":"WARNING","contextualLabel":"Using a Project object as a dependency notation has been deprecated.","problemDetails":"This will fail with an error in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_9.html#dependency_project_notation","locations":[{"pluginId":"com.android.internal.application"}],"solutions":["Please use the project(String) method on DependencyHandler or the createProjectDependency(String) method on DependencyFactory instead."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"the-startparameter-isconfigurationcacherequested-property-has-been-deprecated","displayName":"The StartParameter.isConfigurationCacheRequested property has been deprecated."}],"severity":"WARNING","contextualLabel":"The StartParameter.isConfigurationCacheRequested property has been deprecated.","problemDetails":"This is scheduled to be removed in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_8.html#deprecated_startparameter_is_configuration_cache_requested","locations":[{"pluginId":"org.jetbrains.kotlin.android"}],"solutions":["Please use 'configurationCache.requested' property on 'BuildFeatures' service instead."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"invocation-of-task-extensions-at-execution-time","displayName":"Invocation of Task.extensions at execution time has been deprecated."}],"severity":"WARNING","contextualLabel":"Invocation of Task.extensions at execution time has been deprecated.","problemDetails":"This will fail with an error in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_9.html#task_extensions","locations":[{"taskPath":":app:testDebugUnitTest"}],"solutions":["This API is incompatible with the configuration cache, which will become the only mode supported by Gradle in a future release."]}],"problemsReport":{"totalProblemCount":9,"buildName":"build ':'","requestedTasks":"testDebugUnitTest","documentationLink":"https://docs.gradle.org/9.6.0/userguide/reporting_problems.html","summaries":[]}}
+-+{"diagnostics":[{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"declaring-dependencies-using-multi-string-notation","displayName":"Declaring dependencies using multi-string notation has been deprecated."}],"severity":"WARNING","contextualLabel":"Declaring dependencies using multi-string notation has been deprecated.","problemDetails":"This will fail with an error in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_9.html#dependency_multi_string_notation","locations":[{"pluginId":"com.android.internal.application"}],"solutions":["Please use single-string notation instead: \"com.android.tools.lint:lint-gradle:31.3.2\"."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"declaring-dependencies-using-multi-string-notation","displayName":"Declaring dependencies using multi-string notation has been deprecated."}],"severity":"WARNING","contextualLabel":"Declaring dependencies using multi-string notation has been deprecated.","problemDetails":"This will fail with an error in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_9.html#dependency_multi_string_notation","locations":[{"pluginId":"com.android.internal.application"}],"solutions":["Please use single-string notation instead: \"com.android.screenshot.cli:screenshot:31.2.0-dev\"."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"declaring-dependencies-using-multi-string-notation","displayName":"Declaring dependencies using multi-string notation has been deprecated."}],"severity":"WARNING","contextualLabel":"Declaring dependencies using multi-string notation has been deprecated.","problemDetails":"This will fail with an error in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_9.html#dependency_multi_string_notation","locations":[{"pluginId":"com.android.internal.application"}],"solutions":["Please use single-string notation instead: \"com.android.tools.build:aapt2:8.3.2-10880808:linux\"."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"the-startparameter-isconfigurationcacherequested-property-has-been-deprecated","displayName":"The StartParameter.isConfigurationCacheRequested property has been deprecated."}],"severity":"WARNING","contextualLabel":"The StartParameter.isConfigurationCacheRequested property has been deprecated.","problemDetails":"This is scheduled to be removed in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_8.html#deprecated_startparameter_is_configuration_cache_requested","locations":[{"pluginId":"org.jetbrains.kotlin.android"}],"solutions":["Please use 'configurationCache.requested' property on 'BuildFeatures' service instead."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"using-a-project-object-as-a-dependency-notation","displayName":"Using a Project object as a dependency notation has been deprecated."}],"severity":"WARNING","contextualLabel":"Using a Project object as a dependency notation has been deprecated.","problemDetails":"This will fail with an error in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_9.html#dependency_project_notation","locations":[{"pluginId":"com.android.internal.application"}],"solutions":["Please use the project(String) method on DependencyHandler or the createProjectDependency(String) method on DependencyFactory instead."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"using-a-project-object-as-a-dependency-notation","displayName":"Using a Project object as a dependency notation has been deprecated."}],"severity":"WARNING","contextualLabel":"Using a Project object as a dependency notation has been deprecated.","problemDetails":"This will fail with an error in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_9.html#dependency_project_notation","locations":[{"pluginId":"com.android.internal.application"}],"solutions":["Please use the project(String) method on DependencyHandler or the createProjectDependency(String) method on DependencyFactory instead."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"using-a-project-object-as-a-dependency-notation","displayName":"Using a Project object as a dependency notation has been deprecated."}],"severity":"WARNING","contextualLabel":"Using a Project object as a dependency notation has been deprecated.","problemDetails":"This will fail with an error in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_9.html#dependency_project_notation","locations":[{"pluginId":"com.android.internal.application"}],"solutions":["Please use the project(String) method on DependencyHandler or the createProjectDependency(String) method on DependencyFactory instead."]},{"problemId":[{"name":"deprecation","displayName":"Deprecation"},{"name":"the-startparameter-isconfigurationcacherequested-property-has-been-deprecated","displayName":"The StartParameter.isConfigurationCacheRequested property has been deprecated."}],"severity":"WARNING","contextualLabel":"The StartParameter.isConfigurationCacheRequested property has been deprecated.","problemDetails":"This is scheduled to be removed in Gradle 10.","documentationLink":"https://docs.gradle.org/9.6.0/userguide/upgrading_version_8.html#deprecated_startparameter_is_configuration_cache_requested","locations":[{"pluginId":"org.jetbrains.kotlin.android"}],"solutions":["Please use 'configurationCache.requested' property on 'BuildFeatures' service instead."]}],"problemsReport":{"totalProblemCount":8,"buildName":"build ':'","requestedTasks":"testDebugUnitTest lintDebug assembleDebug","documentationLink":"https://docs.gradle.org/9.6.0/userguide/reporting_problems.html","summaries":[]}}
+- // end-report-data
+- );}
+- </script>
+-diff --git a/api/__tests__/schedules.test.js b/api/__tests__/schedules.test.js
+-index 5073401..33ebb0c 100755
+---- a/api/__tests__/schedules.test.js
+-+++ b/api/__tests__/schedules.test.js
+-@@ -186,7 +186,7 @@ describe('Schedules & Study Plan Lifecycle', () => {
+-           { day: weekdayOf(d2), startMin: 1020, endMin: 1200 }
+-         ]
+-       });
+--    if (regenRes.statusCode !== 201) require('fs').writeFileSync('regenRes.json', JSON.stringify(regenRes.body)); expect(regenRes.statusCode).toBe(201);
+-+    expect(regenRes.statusCode).toBe(201);
+-     expect(regenRes.body.plan.version).toBe(2);
+-     expect(regenRes.body.plan.status).toBe('DRAFT');
+- 
+-@@ -290,7 +290,7 @@ describe('Schedules & Study Plan Lifecycle', () => {
+-           { subjectId, date: d1, startMin: 615, durationMin: 45, goal: 'Overlapping 2' }
+-         ]
+-       });
+--    if (overlapRes.statusCode !== 409) require('fs').writeFileSync('overlapRes.json', JSON.stringify(overlapRes.body)); expect(overlapRes.statusCode).toBe(409);
+-+    expect(overlapRes.statusCode).toBe(409);
+-     expect(overlapRes.body.error.code).toBe('SCHEDULE_CONFLICT');
+- 
+-     // Only the manual session exists; S1 was NOT partially inserted and draft stays DRAFT
+diff --git a/update_app_js.js b/update_app_js.js
+index 5503674..6dfa875 100644
+--- a/update_app_js.js
++++ b/update_app_js.js
+@@ -7,26 +7,41 @@ code = code.replace(
+ const limiter = rateLimit({
+   windowMs: 15 * 60 * 1000,
+   max: 100,
+-  message: 'Too many requests from this IP, please try again later.'
++  keyGenerator: (req) => {
++    // limit authenticated users by verified user ID
++    if (req.user && req.user.id) {
++        return req.user.id;
++    }
++    return req.ip;
++  },
++  message: 'Too many requests, please try again later.'
+ });
+-app.use('/api', limiter);`,
+-  `// Trust proxy - Exact hop count needed (e.g. 1 for Heroku/Render)
+-app.set('trust proxy', 1);
++app.use('/api', limiter);
+ 
+-// Rate Limiting
++// Routes`,
++  `// Rate Limiting
+ const limiter = rateLimit({
+   windowMs: 15 * 60 * 1000,
+   max: 100,
+   keyGenerator: (req) => {
+-    // limit authenticated users by verified user ID
+-    if (req.user && req.user.id) {
+-        return req.user.id;
++    // Decode token if it exists (auth middleware runs after this)
++    const authHeader = req.headers.authorization;
++    if (authHeader && authHeader.startsWith('Bearer ')) {
++      const token = authHeader.substring(7);
++      try {
++        const decoded = require('jsonwebtoken').decode(token);
++        if (decoded && decoded.id) {
++          return decoded.id;
++        }
++      } catch (e) {}
+     }
+     return req.ip;
+   },
+   message: 'Too many requests, please try again later.'
+ });
+-app.use('/api', limiter);`
++app.use('/api', limiter);
++
++// Routes`
+ );
+ 
+ fs.writeFileSync(file, code);

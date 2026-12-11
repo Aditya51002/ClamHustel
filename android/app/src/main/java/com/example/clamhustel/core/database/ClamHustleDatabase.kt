@@ -30,7 +30,7 @@ import com.example.clamhustel.feature.focus.data.local.FocusDistractionEventEnti
         PendingSyncOpEntity::class,
         FocusDistractionEventEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class ClamHustleDatabase : RoomDatabase() {

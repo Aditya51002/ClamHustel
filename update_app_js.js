@@ -7,16 +7,6 @@ code = code.replace(
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 100,
-  message: 'Too many requests from this IP, please try again later.'
-});
-app.use('/api', limiter);`,
-  `// Trust proxy - Exact hop count needed (e.g. 1 for Heroku/Render)
-app.set('trust proxy', 1);
-
-// Rate Limiting
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 100,
   keyGenerator: (req) => {
     // limit authenticated users by verified user ID
     if (req.user && req.user.id) {
@@ -26,7 +16,32 @@ const limiter = rateLimit({
   },
   message: 'Too many requests, please try again later.'
 });
-app.use('/api', limiter);`
+app.use('/api', limiter);
+
+// Routes`,
+  `// Rate Limiting
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 100,
+  keyGenerator: (req) => {
+    // Decode token if it exists (auth middleware runs after this)
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.substring(7);
+      try {
+        const decoded = require('jsonwebtoken').decode(token);
+        if (decoded && decoded.id) {
+          return decoded.id;
+        }
+      } catch (e) {}
+    }
+    return req.ip;
+  },
+  message: 'Too many requests, please try again later.'
+});
+app.use('/api', limiter);
+
+// Routes`
 );
 
 fs.writeFileSync(file, code);

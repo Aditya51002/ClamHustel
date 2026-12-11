@@ -1013,25 +1013,29 @@ class StudyRepository @Inject constructor(
     }
 
     suspend fun syncWithServer() {
-        suspend fun <T> runItemSync(block: suspend () -> T): T? {
+        suspend fun <T> runItemSync(label: String, block: suspend () -> T): T? {
             return try {
                 block()
             } catch (e: retrofit2.HttpException) {
                 val code = e.code()
                 if (code == 401) throw e // Stop on 401
                 if (code == 400 || code == 409) {
-                    // Check OVERLAP_ERROR 400 and MISSED 409
-                    // For now we just skip the item, don't crash the loop
+                    android.util.Log.e("StudyRepository", "Sync failed for $label: HTTP $code")
+                } else {
+                    android.util.Log.e("StudyRepository", "Sync failed for $label: HTTP $code", e)
                 }
                 null
             } catch (e: Exception) {
+                android.util.Log.e("StudyRepository", "Sync failed for $label", e)
                 null
             }
         }
 
+        var anyPullFailed = false
+
         val unsyncedSubjects = subjectDao.getUnsyncedSubjects()
         for (sub in unsyncedSubjects) {
-            runItemSync {
+            runItemSync("subject_${sub.localId}") {
                 val examDateStr = sub.examDate?.let { java.time.Instant.ofEpochMilli(it).toString() }
                 if (sub.remoteId != null) {
                     apiService.updateSubject(sub.remoteId, SubjectRequest(sub.name, sub.color, sub.difficulty, examDateStr))
@@ -1043,7 +1047,7 @@ class StudyRepository @Inject constructor(
             }
         }
 
-        runItemSync {
+        val pulledSubjects = runItemSync("pull_subjects") {
             val remoteSubjects = apiService.getSubjects().subjects
             for (r in remoteSubjects) {
                 val existing = subjectDao.getSubjectByRemoteId(r._id)
@@ -1062,11 +1066,13 @@ class StudyRepository @Inject constructor(
                     )
                 }
             }
+            true
         }
+        if (pulledSubjects == null) anyPullFailed = true
 
         val unsyncedTasks = taskDao.getUnsyncedTasks()
         for (t in unsyncedTasks) {
-            runItemSync {
+            runItemSync("task_${t.localId}") {
                 val dueAtStr = t.dueAt?.let { java.time.Instant.ofEpochMilli(it).toString() }
                 if (t.remoteId != null) {
                     apiService.updateTask(t.remoteId, TaskRequest(subjectId = t.subjectId, title = t.title, dueAt = dueAtStr, priority = t.priority, estimatedMin = t.estimatedMin, status = t.status))
@@ -1078,7 +1084,7 @@ class StudyRepository @Inject constructor(
             }
         }
 
-        runItemSync {
+        val pulledTasks = runItemSync("pull_tasks") {
             val remoteTasks = apiService.getTasks().tasks
             for (rt in remoteTasks) {
                 val existing = taskDao.getTaskByRemoteId(rt._id)
@@ -1099,11 +1105,13 @@ class StudyRepository @Inject constructor(
                     )
                 }
             }
+            true
         }
+        if (pulledTasks == null) anyPullFailed = true
 
         val unsyncedSessions = studySessionDao.getUnsyncedSessions()
         for (s in unsyncedSessions) {
-            runItemSync {
+            runItemSync("session_${s.localId}") {
                 val req = SessionRequest(
                     subjectId = s.subjectId,
                     taskId = s.taskId,
@@ -1123,7 +1131,7 @@ class StudyRepository @Inject constructor(
             }
         }
 
-        runItemSync {
+        val pulledSessions = runItemSync("pull_sessions") {
             val remoteSessions = apiService.getSchedules().sessions
             val syncedSessions = mutableListOf<StudySessionEntity>()
             for (rs in remoteSessions) {
@@ -1139,6 +1147,12 @@ class StudyRepository @Inject constructor(
                 }
             }
             studyReminderScheduler?.rescheduleAll(studySessionDao.getAllSessionsOnce())
+            true
+        }
+        if (pulledSessions == null) anyPullFailed = true
+
+        if (anyPullFailed) {
+            throw RuntimeException("One or more pull operations failed")
         }
     }
 

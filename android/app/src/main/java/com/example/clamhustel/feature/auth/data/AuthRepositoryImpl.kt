@@ -26,7 +26,8 @@ class AuthRepositoryImpl @Inject constructor(
     override suspend fun register(name: String, email: String, password: String): Result<Unit> {
         return safeApiCall {
             val response = authApiService.register(RegisterRequest(name, email, password))
-            tokenManager.saveTokens(response.accessToken, response.refreshToken)
+            sessionCleaner.clearSession(response.user._id)
+            tokenManager.saveTokens(response.accessToken, response.refreshToken, response.user._id)
         }
     }
 

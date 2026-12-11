@@ -17,6 +17,13 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
+@kotlinx.serialization.Serializable
+data class RefreshResponseDto(
+    val accessToken: String,
+    val refreshToken: String
+)
+
+
 @Singleton
 class AuthAuthenticator @Inject constructor(
     private val tokenManager: TokenManager,
@@ -69,8 +76,8 @@ class AuthAuthenticator @Inject constructor(
                 when {
                     refreshResponse.isSuccessful -> {
                         refreshResponse.body?.string()?.let { bodyStr ->
-                            val body = json.decodeFromString<AuthResponse>(bodyStr)
-                            tokenManager.saveTokens(body.accessToken, body.refreshToken, body.user._id)
+                            val body = json.decodeFromString<RefreshResponseDto>(bodyStr)
+                            tokenManager.saveTokens(body.accessToken, body.refreshToken, tokenManager.getUserId())
                             response.request.newBuilder()
                                 .header("Authorization", "Bearer ${body.accessToken}")
                                 .build()

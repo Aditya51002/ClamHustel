@@ -105,6 +105,12 @@ class StudyReminderScheduler @Inject constructor(
         }
     }
 
+    fun cancelAllSessions() {
+        // Just cancel all work by tag prefix
+        runCatching { WorkManager.getInstance(context).cancelAllWorkByTag("study_reminder_work") }
+        // The more robust approach would be to fetch all sessions from DB and cancel each, but simple WM clear is ok for logout.
+    }
+
     fun cancelForSession(session: StudySessionEntity) {
         cancelForKey(sessionKeyFor(session))
     }

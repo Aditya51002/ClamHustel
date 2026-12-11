@@ -80,7 +80,7 @@ object DatabaseModule {
                 val tables = listOf("moods", "journals", "subjects", "tasks", "study_sessions", "offline_cache", "pending_sync_ops", "focus_distraction_events")
                 for (table in tables) {
                     db.execSQL("ALTER TABLE `$table` ADD COLUMN `userId` TEXT NOT NULL DEFAULT ''")
-                    db.execSQL("UPDATE `$table` SET `userId` = '$userId'")
+                    db.execSQL("UPDATE `$table` SET `userId` = ?", arrayOf(userId))
                 }
             }
         }

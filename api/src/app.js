@@ -30,9 +30,16 @@ const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 100,
   keyGenerator: (req) => {
-    // limit authenticated users by verified user ID
-    if (req.user && req.user.id) {
-        return req.user.id;
+    // Decode token if it exists (auth middleware runs after this)
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.substring(7);
+      try {
+        const decoded = require('jsonwebtoken').decode(token);
+        if (decoded && decoded.id) {
+          return decoded.id;
+        }
+      } catch (e) {}
     }
     return req.ip;
   },

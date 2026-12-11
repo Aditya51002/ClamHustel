@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 5,
-    "identityHash": "2ab6e2374ebaacca87ddac1b653adaf0",
+    "identityHash": "f491d5e400235b871a7bba5b2295828d",
     "entities": [
       {
         "tableName": "mood_entries",
@@ -608,14 +608,8 @@
       },
       {
         "tableName": "focus_distraction_events",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`userId` TEXT NOT NULL, `eventId` TEXT NOT NULL, `localSessionKey` TEXT NOT NULL, `remoteSessionId` TEXT, `packageName` TEXT NOT NULL, `appLabel` TEXT NOT NULL, `occurredAtIso` TEXT NOT NULL, `occurredAtMs` INTEGER NOT NULL, `isSynced` INTEGER NOT NULL, PRIMARY KEY(`eventId`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`eventId` TEXT NOT NULL, `localSessionKey` TEXT NOT NULL, `remoteSessionId` TEXT, `packageName` TEXT NOT NULL, `appLabel` TEXT NOT NULL, `occurredAtIso` TEXT NOT NULL, `occurredAtMs` INTEGER NOT NULL, `isSynced` INTEGER NOT NULL, PRIMARY KEY(`eventId`))",
         "fields": [
-          {
-            "fieldPath": "userId",
-            "columnName": "userId",
-            "affinity": "TEXT",
-            "notNull": true
-          },
           {
             "fieldPath": "eventId",
             "columnName": "eventId",
@@ -678,7 +672,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '2ab6e2374ebaacca87ddac1b653adaf0')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'f491d5e400235b871a7bba5b2295828d')"
     ]
   }
 }

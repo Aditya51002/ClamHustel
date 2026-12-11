@@ -81,6 +81,14 @@ class OfflineSyncCoordinator @Inject constructor(
                 SyncOpType.DELETE_STUDY_SESSION
             )
             for (op in pendingSyncOpDao.getByTypes(deleteTypes)) {
+                if (op.retryCount >= 10) {
+                    logWarn("Outbox op ${op.opType} exceeded retry cap, marked as failed permanent.")
+                    continue
+                }
+                if (op.retryCount >= 10) {
+                    logWarn("Outbox op ${op.opType} exceeded retry cap, marked as failed permanent.")
+                    continue
+                }
                 val res = executeOutboxOp(op)
                 if (res.completed) {
                     pendingSyncOpDao.deleteById(op.id)
